@@ -181,7 +181,7 @@ let fit=clean(get('fit',{top:'06',layer:'09',bottom:'11',shoes:'17',tuck:true}))
 const X0=90,Y0=285,UW=720,UH=1590,FLOOR=1842;
 const imgs=new Map;
 function img(k){let e=imgs.get(k);if(e){imgs.delete(k);imgs.set(k,e);return e}
- e=new Promise((ok,no)=>{const i=new Image;i.onload=()=>(i.decode?i.decode().catch(()=>{}):Promise.resolve()).then(()=>{const s=D.createElement('canvas'),[, ,w,h]=MAN[k];s.width=Math.ceil(w/9)+8;s.height=Math.ceil(h/9)+8;const c=s.getContext('2d');c.drawImage(i,4,4,w/9,h/9);c.globalCompositeOperation='source-in';c.fillStyle='#120b06';c.fillRect(0,0,s.width,s.height);ok({i,s})});i.onerror=no;i.src=`g/${k}.webp`});
+ e=new Promise((ok,no)=>{const i=new Image;i.onload=()=>(i.decode?i.decode().catch(()=>{}):Promise.resolve()).then(()=>{const s=D.createElement('canvas'),[, ,w,h]=MAN[k];s.width=Math.ceil(w/9)+8;s.height=Math.ceil(h/9)+8;const c=s.getContext('2d');c.drawImage(i,4,4,w/9,h/9);c.globalCompositeOperation='source-in';c.fillStyle='#120b06';c.fillRect(0,0,s.width,s.height);ok({i,s})});let n=0;i.onerror=()=>++n>4?no():setTimeout(()=>i.src=`g/${k}.webp?r=${n}`,350*2**n);i.src=`g/${k}.webp`});
  e.catch(()=>imgs.delete(k));imgs.set(k,e);if(imgs.size>26)imgs.delete(imgs.keys().next().value);return e}
 function plan(o){const a=[],tk=o.tuck&&o.bottom,top=()=>{if(o.top)a.push({k:o.top+(tk?'t':''),dy:7,a:.4,inner:o.layer&&o.top})};
  if(o.layer)a.push({k:o.layer+'ob',a:0});if(o.top)a.push({k:o.top+'b',a:o.layer?.35:0,y:o.layer?6:0,dy:2});if(o.bottom)a.push({k:o.bottom+'b',a:0});if(o.shoes)a.push({k:o.shoes,a:.3,dy:2});
@@ -204,6 +204,8 @@ async function soft(o,h){const c=await look(o,h),q=Math.max(1,h/300),w=c.width/q
  a.style.inset=`${-PAD*100}% ${-PAD*100*UH/UW}%`;a.style.width='auto';a.style.height='auto';a.style.width=(1+2*PAD*UH/UW)*100+'%';a.style.height=(1+2*PAD)*100+'%';return a}
 const PAD=.04;
 
+// a thumbnail or background that fails to load is asked for again
+addEventListener('error',e=>{const t=e.target;if(t.tagName!=='IMG')return;const n=+(t.dataset.n||0)+1;if(n>4)return;t.dataset.n=n;setTimeout(()=>{t.src=t.getAttribute('src').split('?')[0]+'?r='+n},350*2**n)},true);
 /* ---- stage geometry ---- */
 const ROOMS=[['room.webp',1.8,.6,.8665],['room-tall.webp',.75,.483,.655]];let G={};
 const phone=()=>innerWidth<=760;
@@ -211,7 +213,7 @@ function measure(){const W=innerWidth,H=innerHeight,p=phone();let cx=W/2,base,h;
  if(tab==='tryon'){base=p?H-270:H-Math.max(104,H*.115);h=p?Math.min(H-346,W*1.55):Math.min(H*.80,base-(W>1000?78:136))}
  else{h=p?Math.min(H-362,W*1.5):Math.min(H*.80,H-128);base=p?H-280:H-Math.max(66,H*.09);if(!p){cx=(W-(W>1080?322:280))/2+22;if(scene==='studio')cx+=W*.09}}
  if(tab==='looks'&&!p&&cx-h*.17<440){base=H-94;h=Math.min(h,base-84)}h=Math.max(h,190);const hor=base-h*.66,w=h*UW/UH;G={W,H,cx,base,h,w,hor,p};
- const[src,ar,fh,fb]=p?ROOMS[1]:ROOMS[0],rh=Math.max(h/fh,W/ar,base/fb,(H-base)/(1-fb)),r=$('room');if(!r.src.endsWith(src))r.src=src;r.style.height=rh+'px';r.style.width=rh*ar+'px';r.style.transform=`translate(${Math.min(0,Math.max(W-rh*ar,cx-rh*ar/2))}px,${base-rh*fb}px)`;
+ const[src,ar,fh,fb]=p?ROOMS[1]:ROOMS[0],rh=Math.max(h/fh,W/ar,base/fb,(H-base)/(1-fb)),r=$('room');if(r.dataset.src!==src){r.dataset.src=src;r.src=src}r.style.height=rh+'px';r.style.width=rh*ar+'px';r.style.transform=`translate(${Math.min(0,Math.max(W-rh*ar,cx-rh*ar/2))}px,${base-rh*fb}px)`;
  $('word').style.top=Math.max(p?70:92,base-h*(p?1.02:.98))+'px'}
 const dpr=()=>Math.min(devicePixelRatio||1,2.5);
 function place(el,d){const{cx,base,h,w,hor}=G,a=Math.abs(d);let x,s,o;
