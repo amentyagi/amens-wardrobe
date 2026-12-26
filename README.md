@@ -5,3 +5,9 @@ A virtual wardrobe for browsing outfits, mixing and matching clothes, and saving
 **Open it:** https://amentyagi.github.io/amens-wardrobe/
 
 A plain web page with no build step: `index.html`, clothing layers in `g/`, thumbnails in `t/`. Saved looks and favourites stay in each visitor's own browser.
+
+## In 3D
+
+**Open it:** https://amentyagi.github.io/amens-wardrobe/3d/
+
+Five pieces cut and sewn as live cloth, in `3d/`: fasten each button, roll the sleeves, tuck the top in and turn it round. Shown on a mannequin or invisible. Uses [three.js](https://threejs.org) (MIT), included in `3d/vendor/`.

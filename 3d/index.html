@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Amen's wardrobe in 3D</title>
+<meta name="description" content="Mix and match real clothes in 3D: fasten each button, roll the sleeves, tuck the shirt in and turn it all the way round.">
+<meta property="og:type" content="website"><meta property="og:title" content="Amen's wardrobe in 3D"><meta property="og:description" content="Mix and match real clothes in 3D: fasten each button, roll the sleeves, tuck the shirt in and turn it all the way round."><meta property="og:url" content="https://amentyagi.github.io/amens-wardrobe/3d/"><meta property="og:image" content="https://amentyagi.github.io/amens-wardrobe/3d/preview.jpg"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/webp" href="weave_a.webp">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:light dark;--ink:light-dark(#1d1d1f,#f5f5f7);--soft:light-dark(#5c564e,#b9b3aa);--glass:light-dark(rgba(252,249,244,.74),rgba(38,33,28,.72));--line:light-dark(rgba(60,45,30,.14),rgba(255,245,230,.16));--on:#3c4f31;--off:light-dark(rgba(90,70,45,.12),rgba(255,245,230,.14));--card:light-dark(rgba(255,255,255,.7),rgba(255,250,240,.09))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#cdbba3;color:var(--ink);font:16px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+canvas:active{cursor:grabbing}canvas.hit{cursor:pointer}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(26px) saturate(1.5);backdrop-filter:blur(26px) saturate(1.5);border:1px solid var(--line);box-shadow:0 12px 40px rgba(50,32,12,.18)}
+header{position:fixed;top:calc(24px + env(safe-area-inset-top));left:calc(28px + env(safe-area-inset-left));color:#2a2119;pointer-events:none}
+h1{font-size:32px;line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:700}
+header{transition:opacity .25s}header.away{opacity:0}header p{margin:0;font-size:15px;color:#4d4033}
+aside{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 16px);border-radius:27px;padding:4px;display:grid;justify-items:center}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent}
+button:focus-visible,canvas:focus-visible{outline:3px solid #0a84ff;outline-offset:2px}
+.bar{display:flex;gap:2px}.bar button{min-width:44px;height:44px;padding:0 15px;border-radius:23px;font-size:15px;font-weight:600;white-space:nowrap;display:grid;place-items:center}
+.bar svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.bar .ic{padding:0}
+.bar [aria-expanded=true],.bar [aria-pressed=true]{background:light-dark(#fff,#6b6259);box-shadow:0 1px 4px rgba(0,0,0,.16)}
+section{display:none;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px;padding:2px 4px 5px}
+[data-tab=b] .b,[data-tab=s] .s,[data-tab=t] .t{display:flex}
+.btns,.sides{display:flex;gap:4px}.btns{gap:0}.btns button{width:44px;height:44px;display:grid;place-items:center}
+.btns i{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 14px/1 inherit;font-style:normal;background:var(--off);transition:background .2s,transform .2s}
+.btns [aria-pressed=true] i,.sides [aria-pressed=true]{background:var(--on);color:#fff}.btns button:active i{transform:scale(.9)}
+.link{height:44px;padding:0 8px;font-size:14px;font-weight:600;white-space:nowrap;color:light-dark(#3c5a2c,#b9d3a4)}
+.seg{display:flex;background:var(--off);border-radius:22px}.seg button{height:44px;min-width:44px;padding:0 10px;border-radius:22px;font-size:14px;font-weight:600}
+.seg [aria-pressed=true]{background:light-dark(#fff,#6b6259);box-shadow:0 1px 4px rgba(0,0,0,.16)}
+.sides button{height:44px;min-width:44px;padding:0 8px;border-radius:22px;background:var(--card);font-size:14px;font-weight:500;white-space:nowrap}.sides b{font-weight:600;margin-left:3px}
+[hidden]{display:none!important}
+#look{position:fixed;right:calc(20px + env(safe-area-inset-right));top:calc(20px + env(safe-area-inset-top));border-radius:27px;padding:4px}
+nav{position:fixed;left:calc(24px + env(safe-area-inset-left));top:calc(100px + env(safe-area-inset-top));display:grid;gap:8px}
+.pick{display:grid;border-radius:27px;padding:4px}.pick button{width:44px;height:44px;display:grid;place-items:center}
+.pick i{width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.18),inset 0 -4px 8px rgba(0,0,0,.22);background-size:cover}
+.pick [aria-pressed=true] i{outline:2.5px solid var(--ink);outline-offset:2px}
+.linen{background:#43513a url(weave_a.webp);background-blend-mode:multiply}.navy{background:#232c40 url(ox_a.webp);background-blend-mode:multiply}.olive{background:#8f6f47 url(weave_a.webp);background-blend-mode:multiply}.graphite{background:url(glen_a.webp)}
+.polo{background:repeating-linear-gradient(90deg,rgba(60,45,25,.28) 0 1px,transparent 1px 4px),linear-gradient(#a99b80,#8f8c86 18%,#efe8d8 26%,#dcc7a0 44%,#a99b80 58%,#8f8c86 74%,#efe8d8 82%,#dcc7a0)}
+#load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);padding:20px 26px;border-radius:22px;width:min(320px,calc(100vw - 40px));text-align:center;transition:opacity .4s}
+#load progress{width:100%;height:6px;margin-top:12px;accent-color:var(--on)}#load.gone{opacity:0;pointer-events:none}
+@media(max-width:760px),(max-aspect-ratio:1/1){
+ header{top:calc(12px + env(safe-area-inset-top));left:16px}h1{font-size:22px;margin-bottom:3px}header p{font-size:14px}
+ #look{right:8px;top:calc(8px + env(safe-area-inset-top))}nav{left:8px;top:calc(72px + env(safe-area-inset-top))}aside{bottom:calc(8px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0" role="img" aria-label="Clothes in 3D. Drag to turn it, or use the arrow keys."></canvas>
+<header><h1 id="name">My wardrobe</h1><p id="with" aria-live="polite">Real cloth, cut and sewn in 3D</p></header>
+<nav aria-label="Choose what to wear"><div class="pick glass" role="group" aria-label="Tops" id="tops"></div><div class="pick glass" role="group" aria-label="Trousers" id="legs"></div></nav>
+<div class="bar glass" id="look" role="group" aria-label="Show the clothes on">
+ <button class="ic" data-k="form" aria-label="Mannequin" title="Mannequin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2v2.2M9.6 4.6h4.8M10 4.6v2.6C8 8 6.6 8.3 6 9.6c.2 2.600 1.900 3.700 1.900 5.600L7.400 17.600h9.200l-.5-2.400c0-1.900 1.700-3 1.900-5.600-.6-1.300-2-1.600-4-2.400V4.600M12 17.600v3.600M8 21.600h8"/></svg></button>
+ <button class="ic" data-k="ghost" aria-label="Invisible" title="Invisible"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.500 4 3.600 6.600 5 12l2.400-.7V20h9.200v-8.700L19 12l1.400-5.400L15.500 4M8.500 4c.7 1.900 2 2.800 3.500 2.800S14.800 5.900 15.500 4M8.500 4c1.600-.8 5.400-.8 7 0"/></svg></button></div>
+<aside id="panel" class="glass" aria-label="Wear it your way" data-tab="">
+ <section class="b" aria-label="Buttons"><div class="btns" id="btns"></div><button class="link" id="all">Undo all</button></section>
+ <section class="s" aria-label="Sleeves"><div class="seg" id="roll"><button data-d="0">Up</button><button data-d="1">Down</button></div><div class="sides" id="arms"></div></section>
+ <section class="t" aria-label="Tuck"><div class="seg" id="tuck"><button data-t="0000" aria-label="All out">Out</button><button data-t="1000" aria-label="Front tucked only">Half</button><button data-t="1111" aria-label="Tucked all the way">Full</button></div><div class="sides" id="sides"></div></section>
+ <div class="bar" id="tabs"><button data-p="b" aria-expanded="false">Buttons</button><button data-p="s" aria-expanded="false">Sleeves</button><button data-p="t" aria-expanded="false">Tuck</button><button class="ic" id="turn" aria-label="Turn to the next side" title="Turn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12c0 2.200-3.600 4-8 4s-8-1.800-8-4 3.600-4 8-4c2.500 0 4.700.6 6.200 1.500M18.600 5.800v3.900h-3.900"/></svg></button></div>
+</aside>
+<div id="load" class="glass" role="status"><strong id="msg">Opening the wardrobe</strong><progress id="bar" max="1" value="0"></progress></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
