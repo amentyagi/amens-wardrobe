@@ -492,9 +492,9 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   function frameView(jx, jy) {                        // which part of the room we look at, in metres at the figure
     const asp = W / H, small = innerWidth <= 1000 || asp < 1, img = asp < .95 ? tall || room : room || tall, IH = img === tall ? VH / (.6 / .483) ** -1 : VH, IW = IH * (img === tall ? .75 : 1.8), top = img === tall ? .655 * IH : .8665 * IH;
     const p = (innerHeight - floorLine() + 6) / innerHeight; let h = Math.min(small ? 1.86 / (1 - p - .1) : Math.min(VH, 1.84 / (1 - p - .07)), IW / asp);
-    let cx = 0, cy = h * (.5 - p) - (small ? -.09 : .07);
+    let cx = 0, cy = h * (.5 - p) - (small ? -.09 : .085);
     h /= v.zoom; const k = 1 - 1 / v.zoom; cx = cx / v.zoom + v.px * k; cy = cy * (1 - k) + (small ? 1.24 - .5 * p * h / v.zoom : 1.24) * k + v.py * k; const w = h * asp;
-    const lim = (c, half, lo, hi) => hi - lo < 2 * half ? (lo + hi) / 2 : Math.min(hi - half, Math.max(lo + half, c)); cx = lim(cx, w / 2, -IW / 2, IW / 2); cy = lim(cy, h / 2, top - IH - (small ? .75 : 0), top);      // on a short screen the plain floor goes on below the picture
+    const lim = (c, half, lo, hi) => hi - lo < 2 * half ? (lo + hi) / 2 : Math.min(hi - half, Math.max(lo + half, c)); cx = lim(cx, w / 2, -IW / 2, IW / 2); cy = lim(cy, h / 2, top - IH - (small ? .75 : .3), top);      // on a short screen the plain floor goes on below the picture
     back.u.t.value = shot.bg || img; { const W0 = word(view === 'looks' && look1()?.name || ART[outer()]), full = Math.min(h * v.zoom, VH) * asp, ww = Math.min(1.75, full * .84), wh = ww / W0.asp, y0 = (small ? 1.50 : 1.36) + fig.position.y - wh * .5; back.u.w.value = W0; back.u.q.value.set((cx - w / 2 + ww / 2) / ww, (cy - h / 2 - y0) / wh, w / ww, h / wh); } back.u.r.value.set((cx - w / 2 + IW / 2) / IW, (cy - h / 2 - (top - IH)) / IH, w / IW, h / IH);
     const F = H / h; cam.aspect = 1; cam.setViewOffset(VH * F, VH * F, (cx - w / 2 + VH / 2) * F + jx, (.92 + VH / 2 - cy - h / 2) * F + jy, W, H); v.mpp = h / innerHeight; v.cx = cx; v.cy = cy; v.w = w; v.h = h;
   }
@@ -537,9 +537,9 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   let how = '';                                      // in words: how the picked top is worn
   function paint() {
     const up = G.knit ? 'Pushed' : 'Rolled';
-    [...$('arms').children].forEach((b, i) => { const k = i % 2, t = b.querySelector('b'); if (i < 2) { b.setAttribute('aria-pressed', state.down[k]); t.textContent = state.down[k] ? '↓' : '↑'; b.setAttribute('aria-label', `${k ? 'Right' : 'Left'} sleeve ${state.down[k] ? 'down' : up.toLowerCase() + ' up'}`); } else { b.hidden = G.knit || !state.down[k]; b.setAttribute('aria-pressed', state.down[k] && state.cuff[k]); b.setAttribute('aria-label', `${k ? 'Right' : 'Left'} cuff ${state.cuff[k] ? 'buttoned' : 'undone'}`); } });
+    [...$('arms').children].forEach((b, i) => { const k = i % 2, t = b.querySelector('b'); if (i < 2) { b.setAttribute('aria-pressed', state.down[k]); t.textContent = state.down[k] ? 'down' : 'up'; b.setAttribute('aria-label', `${k ? 'Right' : 'Left'} sleeve ${state.down[k] ? 'down' : up.toLowerCase() + ' up'}`); } else { b.hidden = G.knit || !state.down[k]; b.setAttribute('aria-pressed', state.down[k] && state.cuff[k]); b.setAttribute('aria-label', `${k ? 'Right' : 'Left'} cuff ${state.cuff[k] ? 'buttoned' : 'undone'}`); } });
     for (const b of $('roll').children) { b.setAttribute('aria-pressed', state.down.every(d => +d === +b.dataset.d)); b.setAttribute('aria-label', +b.dataset.d ? 'Both sleeves down' : `Both sleeves ${up.toLowerCase()} up`); }
-    const zip = G.zip, open = state.open.filter(Boolean).length; $('panel').classList.toggle('zip', !!zip); $('tabs').firstElementChild.textContent = zip ? 'Zip' : 'Buttons'; if (zip) { if (/[st]/.test($('panel').dataset.tab)) tab('b'); $('slide').value = 12 - Math.max(1, open); for (const b of $('zip').children) b.setAttribute('aria-pressed', +b.dataset.z === Math.max(1, open)); }
+    const zip = G.zip, open = state.open.filter(Boolean).length; $('panel').classList.toggle('zip', !!zip); $('fast').textContent = $('tabs').firstElementChild.textContent = zip ? 'Zip' : 'Buttons'; $('whom').textContent = TOPS[outfit.pick].short; $('count').textContent = zip ? '' : open ? `${state.open.length - open} of ${state.open.length} fastened` : 'All fastened'; if (zip) { if (/[st]/.test($('panel').dataset.tab)) tab('b'); $('slide').value = 12 - Math.max(1, open); for (const b of $('zip').children) b.setAttribute('aria-pressed', +b.dataset.z === Math.max(1, open)); }
     [...$('btns').children].forEach((b, i) => b.setAttribute('aria-pressed', !state.open[i])); $('all').textContent = state.open.every(Boolean) ? 'Fasten all' : 'Undo all';
     [...$('sides').children].forEach((b, i) => { b.setAttribute('aria-pressed', !!state.tuck[i]); b.setAttribute('aria-label', `${sides[i]} ${state.tuck[i] ? 'tucked in' : 'out'}`); });
     for (const b of $('tuck').children) b.setAttribute('aria-pressed', b.dataset.t === state.tuck.join(''));
@@ -548,7 +548,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     list();
   }
   // ---------- the three sections: Try on, Suggested, Wardrobe
-  const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, CROSS = svg('M7 7l10 10M17 7L7 17'), LEFT = svg('M15 5l-7 7 7 7'), RIGHT = svg('M9 5l7 7-7 7'), NAMES = ['Base', 'Layer', 'Outer'];
+  const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, CROSS = svg('M7 7l10 10M17 7L7 17'), LEFT = svg('M15 5l-7 7 7 7'), RIGHT = svg('M9 5l7 7-7 7'), PLUS = svg('M12 5v14M5 12h14'), STACK = svg('M12 4l8.500 4.300L12 12.600 3.500 8.300zM4 12.300l8 4.100 8-4.100M4 16.200l8 4.100 8-4.100'), NAMES = ['Top', 'Layer', 'Outer'];
   let view = 'try', at = 0, mode = 'cards', shelf = 'ideas', idea = 0, mine = null, kept = [];       // at: 0, 1, 2 (which top), legs, feet or order
   try { const s = JSON.parse(localStorage.getItem('wardrobe3d-looks')); if (Array.isArray(s)) kept = s.map(l => TROUSERS[l?.bottom] ? l : { ...l, bottom: 'jeans' }).filter(l => l?.tops?.length && l.tops.every(k => TOPS[k]) && TROUSERS[l.bottom] && SHOES[l.shoes]); } catch {}
   waiting = () => mine; const small = () => innerWidth <= 1000 || innerWidth < innerHeight, look1 = () => (shelf === 'ideas' ? LOOKS : kept)[idea];
@@ -560,7 +560,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     const i = found(o); if (i >= 0) kept.splice(i, 1); else { let n = 1; while (kept.some(l => l.name === 'My look ' + n)) n++; kept.push({ name: name || 'My look ' + n, tops: [...o.tops], bottom: o.bottom, shoes: o.shoes, worn: dup(Object.fromEntries(o.tops.map(k => [k, o.worn[k]]))) }); }
     store(); say(i >= 0 ? 'Removed from Saved' : 'Saved. Find it under Suggested'); return i < 0;
   }
-  let hush = 0; const say = t => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(hush); hush = setTimeout(() => $('toast').classList.remove('on'), 2600); };
+  let hush = 0; const say = (t, ms = 2600) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(hush); hush = setTimeout(() => $('toast').classList.remove('on'), ms); };
   const fill = (el, html) => { if (el.dataset.html === html) return; const f = el.contains(document.activeElement) && document.activeElement.dataset.f; el.innerHTML = html; el.dataset.html = html; if (f) (el.querySelector(`[data-f="${f}"]:not(:disabled)`) || el.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true }); };
   const slotNow = () => typeof at === 'number' ? outfit.tops[at] : at === 'legs' ? outfit.bottom : at === 'feet' ? outfit.shoes : '';
   const piece = k => TOPS[k] || TROUSERS[k] || SHOES[k];
@@ -572,11 +572,12 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   }
   const title = (a, b) => { $('name').textContent = a; $('with').textContent = b; }, saved_ = on => { for (const b of [$('save'), $('save2')]) { b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Remove this look from Saved' : 'Save this look'); b.querySelector('span').textContent = on ? 'Saved' : 'Save'; } };
   function tryOn(T, n) {
-    if (typeof at === 'number' && at > n) at = n; const top = typeof at === 'number', k = slotNow(), S = [...NAMES.slice(0, Math.min(MOST, n + 1)).map((x, i) => [i, x]), ['legs', 'Trousers'], ['feet', 'Shoes'], ['order', 'Order']];
-    fill($('slots'), S.map(([s, x]) => `<button data-s="${s}" data-f="${s}" aria-pressed="${s === at}">${x}</button>`).join('')); if (small()) $('slots').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (typeof at === 'number' && at > n) at = n; const sortable = T.filter(k => !TOPS[k].last).length > 1; if (at === 'order' && !sortable) { at = 0; document.body.dataset.mode = mode; document.body.dataset.at = at; }
+    const top = typeof at === 'number', k = slotNow(), S = [...T.map((x, i) => [i, NAMES[i], x]), ...(n < MOST ? [[n, 'Add layer']] : []), ['legs', 'Trousers', outfit.bottom], ['feet', 'Shoes', outfit.shoes], ...(sortable ? [['order', 'Order']] : [])];
+    fill($('slots'), S.map(([s, x, k]) => `<button data-s="${s}" data-f="${s}" aria-pressed="${s === at}" aria-label="${k ? x + ': ' + piece(k).name + '. Change it' : s === 'order' ? 'Order of the layers' : 'Add a layer'}"${k ? '' : ` class="${s === 'order' ? 'seq' : 'add'}"`}><i>${k ? `<img src="th_${k}.webp" alt="" draggable="false">` : s === 'order' ? STACK : PLUS}</i><b>${x}</b></button>`).join('')); if (small()) $('slots').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (top && k && outfit.pick !== k && tops[k]) return choose(k);      // words and controls always belong to the slot that is open
-    const wearing = top && k; $('panel').classList.toggle('bare', !wearing); $('adjust').disabled = !wearing; if (!wearing && mode === 'wear') { mode = 'cards'; document.body.dataset.mode = at === 'order' ? 'order' : mode; } $('adjust').setAttribute('aria-pressed', mode === 'wear');
-    const o = k && piece(k); $('styling').disabled = !wearing; title(o ? o.name : at === 'order' ? 'Layer order' : at === 1 ? 'No layer' : 'No outer layer', wearing ? how : o ? o.note : at === 'order' ? 'From the body outwards' : 'Pick one from the cards');
+    const wearing = top && k; $('panel').classList.toggle('bare', !wearing); if (!wearing && mode === 'wear') { mode = 'cards'; styling(false); document.body.dataset.mode = at === 'order' ? 'order' : mode; } $('adjust').setAttribute('aria-pressed', mode === 'wear');
+    const o = k && piece(k); title(o ? o.name : at === 'order' ? 'Layer order' : 'Add a layer', wearing ? how : o ? o.note : at === 'order' ? 'Left is underneath, right is on top' : 'Pick what goes over it');
     $('save').hidden = false; saved_(found(outfit) >= 0);
     if (at === 'order') order_(T, n); else cards();
   }
@@ -584,8 +585,8 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   let deck = [], pos = 0, goal = 0, spin = 0, swipe = null, late = 0, sig = '';
   const cards = () => {
     const top = typeof at === 'number', L = top ? TOPS : at === 'legs' ? TROUSERS : SHOES, now = slotNow() || 'none';
-    const ids = [...(top && at > 0 ? ['none'] : []), ...Object.keys(L).filter(k => !top || k === now || !outfit.tops.includes(k))], s = at + ids.join(); $('deck').setAttribute('aria-label', top ? NAMES[at] + ', choose a top' : at === 'legs' ? 'Trousers' : 'Shoes');
-    if (s !== sig) { sig = s; deck = ids; $('deck').innerHTML = ids.map(k => k === 'none' ? `<button class="card glass none" data-k="none"><i>${svg('M5.600 5.600l12.800 12.800M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z')}</i><b>${at === 1 ? 'No layer' : 'No outer'}</b></button>` : `<button class="card glass" data-k="${k}" aria-label="${L[k].name}"><img src="th_${k}.webp" alt="" draggable="false"><b>${L[k].short}</b></button>`).join(''); pos = goal = ids.indexOf(now); }
+    const ids = [...(top && at > 0 ? ['none'] : []), ...Object.keys(L).filter(k => !top || k === now || !outfit.tops.includes(k))], s = at + (now === 'none') + ids.join(); $('deck').setAttribute('aria-label', top ? NAMES[at] + ', choose a top' : at === 'legs' ? 'Trousers' : 'Shoes');
+    if (s !== sig) { sig = s; deck = ids; $('deck').innerHTML = ids.map(k => k === 'none' ? `<button class="card glass none" data-k="none"><i>${svg('M5.600 5.600l12.800 12.800M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z')}</i><b>${now === 'none' ? 'No layer' : 'Take off'}</b></button>` : `<button class="card glass" data-k="${k}" aria-label="${L[k].name}"><img src="th_${k}.webp" alt="" draggable="false"><b>${L[k].short}</b></button>`).join(''); pos = goal = ids.indexOf(now); }
     else if (!swipe && !late) goal = close_(ids.indexOf(now));
     lay();
   };
@@ -612,7 +613,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   $('deck').onclick = e => { const b = e.target.closest('.card'); if (!b || performance.now() - dragged < 90) return; const i = deck.indexOf(b.dataset.k), n = deck.length; let d = i - goal; if (loops()) d -= Math.round(d / n) * n; turnTo(goal + d, 60); };
   // ---------- the order the tops go on
   function order_(T, n) {
-    fill($('order'), (n > 1 ? '<ol>' + T.map((k, i) => { const o = TOPS[k], up = i < n - 1 && !TOPS[T[i + 1]].last, down = i > 0 && !o.last; return `<li data-k="${k}"><img src="th_${k}.webp" alt="" draggable="false"><span><small>${NAMES[i]}</small><b>${o.short}</b></span><div>${o.last ? '<em>Stays on top</em>' : `<button class="round" data-m="-1" data-f="${k}-" aria-label="Move the ${o.name.toLowerCase()} closer to the body" ${down ? '' : 'disabled'}>${LEFT}</button><button class="round" data-m="1" data-f="${k}+" aria-label="Move the ${o.name.toLowerCase()} further out" ${up ? '' : 'disabled'}>${RIGHT}</button>`}<button class="round x" data-x data-f="${k}x" aria-label="Take off the ${o.name.toLowerCase()}">${CROSS}</button></div></li>`; }).join('') + '</ol>' : '<p>Add a second top to choose which one goes over the other.</p>') + (n < MOST ? `<button class="more" data-add data-f="add">${n > 1 ? 'Add one more' : 'Add a layer'}</button>` : ''));
+    fill($('order'), (n > 1 ? '<ol>' + T.map((k, i) => { const o = TOPS[k], up = i < n - 1 && !TOPS[T[i + 1]].last, down = i > 0 && !o.last; return `<li data-k="${k}"><img src="th_${k}.webp" alt="" draggable="false"><span><small>${i === 0 ? 'Underneath' : i === n - 1 ? 'On top' : 'In between'}</small><b>${o.short}</b></span><div>${o.last ? '<em>Stays on top</em>' : `<button class="round" data-m="-1" data-f="${k}-" aria-label="Move the ${o.name.toLowerCase()} closer to the body" ${down ? '' : 'disabled'}>${LEFT}</button><button class="round" data-m="1" data-f="${k}+" aria-label="Move the ${o.name.toLowerCase()} further out" ${up ? '' : 'disabled'}>${RIGHT}</button>`}<button class="round x" data-x data-f="${k}x" aria-label="Take off the ${o.name.toLowerCase()}">${CROSS}</button></div></li>`; }).join('') + '</ol>' : '<p>Add a second top to choose which one goes over the other.</p>'));
   }
   const moveTo = (k, j) => { const t = outfit.tops.filter(x => x !== k); t.splice(Math.max(0, Math.min(t.length, j)), 0, k); const o = order(t); if (o.join() !== outfit.tops.join()) change(o, k); };
   $('order').onclick = e => { const b = e.target.closest('button'), k = e.target.closest('li')?.dataset.k; if (!b) return; if ('add' in b.dataset) return slot(outfit.tops.length); if ('x' in b.dataset) return change(outfit.tops.filter(x => x !== k)); moveTo(k, outfit.tops.indexOf(k) + +b.dataset.m); };
@@ -627,7 +628,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     fill($('segs'), L.map((x, i) => `<i${i === idea ? ' class="on"' : ''}></i>`).join('')); for (const b of $('prog').querySelectorAll('[data-go]')) b.disabled = L.length < 2; $('ideas').hidden = none; $('lookbar').classList.toggle('empty', none); $('save').hidden = none;
     if (none) { title('Nothing saved yet', 'Save a look here or in Try on and it will be kept.'); return; }
     const o = full(l), on = found(o) >= 0; title(l.name, l.why || 'Saved by you');
-    fill($('tiles'), [...[...o.tops].reverse().map((k, i) => [k, o.tops.length < 2 ? 'Top' : i === 0 ? 'Outer layer' : i === o.tops.length - 1 ? 'Base' : 'Layer']), [o.bottom, 'Trousers'], [o.shoes, 'Shoes']].map(([k, x]) => `<button class="tile" data-k="${k}" data-f="${k}" title="${piece(k).name}" aria-label="${x}: ${piece(k).name}. Change it in Try on"><img src="th_${k}.webp" alt=""><span><small>${x}</small><b>${piece(k).name}</b></span></button>`).join(''));
+    fill($('tiles'), [...[...o.tops].reverse().map((k, i) => [k, o.tops.length < 2 ? 'Top' : i === 0 ? 'Outer layer' : i === o.tops.length - 1 ? 'Top' : 'Layer']), [o.bottom, 'Trousers'], [o.shoes, 'Shoes']].map(([k, x]) => `<button class="tile" data-k="${k}" data-f="${k}" title="${piece(k).name}" aria-label="${x}: ${piece(k).name}. Change it in Try on"><img src="th_${k}.webp" alt=""><span><small>${x}</small><b>${piece(k).name}</b></span></button>`).join(''));
     $('hold').textContent = on ? 'Saved' : 'Save'; $('hold').setAttribute('aria-pressed', on); saved_(on);
   }
   const stored = i => files['look-' + i] ? file('look-' + i) : file('look-' + i, 9e4), baked = i => stored(i).then(F => F.sig === sign(full(LOOKS[i])) ? LOOKS[i].tops.map((k, j) => ({ p: Float32Array.from(F.A['p' + j]), t: Float32Array.from(F.A['t' + j]) })) : null).catch(() => null);
@@ -651,7 +652,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
 
   let lent = false;                                  // the figure is wearing a suggested look
   const go_ = v2 => {                                // move between the sections; the outfit in Try on waits there
-    if (v2 === view) return; const was = view; if (was === 'try') { mine = dup(outfit); lent = false; } if (v2 === 'looks') lent = true; view = v2; go(0); styling(false);
+    if (v2 === view) return; const was = view; if (was === 'try') { mine = dup(outfit); lent = false; } if (v2 === 'looks') lent = true; view = v2; go(0); mode = 'cards'; styling(false);
     if (v2 === 'looks') show_u(); else if (v2 === 'try') { const o = mine; mine = null; if (o && lent) { outfit.pick = o.pick; for (const x in o.worn) Object.assign(outfit.worn[x], o.worn[x]); list(); dress(o.tops, o.bottom, o.shoes); } else { list(); if (at === 'feet') feetView(); } } else if (was === 'looks') { list(); } else list();
     if (v2 === 'closet') $('closet').scrollTop = 0; size(); dirty();
   };
@@ -659,7 +660,8 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const feetView = () => small() ? go(-38, 2.9, -1.3) : go(-38, 3, -1.34);
   const slot = s => { const was = at; at = s; mode = 'cards'; if (typeof s === 'number' && outfit.tops[s]) choose(outfit.tops[s]); styling(false); list(); if (s === 'feet') feetView(); else if (was === 'feet') go(0); if (was === 'feet' || s === 'order' || was === 'order') { size(); dirty(); } };
   $('slots').onclick = e => { const b = e.target.closest('button'); if (b) { const s = b.dataset.s; slot(/\d/.test(s) ? +s : s); } };
-  $('adjust').onclick = () => { mode = mode === 'wear' ? 'cards' : 'wear'; styling(mode === 'wear'); list(); };
+  const restyle = on => { if (on && !(typeof at === 'number' && outfit.tops[at])) slot(outfit.tops.length - 1); mode = on ? 'wear' : 'cards'; styling(on); list(); };      // Styling always works: on the outermost top unless another one is picked
+  $('adjust').onclick = $('styling').onclick = () => restyle(mode !== 'wear'); $('done').onclick = () => { restyle(false); $('styling').focus({ preventScroll: true }); };
   $('save').onclick = $('save2').onclick = () => { if (view === 'looks') return $('hold').onclick(); heart(outfit); list(); };
   function look(k) {                                  // mannequin or invisible
     const f = k === 'form'; outfit.look = f ? 'form' : 'ghost'; if (mine) mine.look = outfit.look; if (f && !body) mannequin().then(() => { look(outfit.look); dirty(); }).catch(() => {}); if (body) body.visible = f; form.visible = f; pose(); fig.position.y = f ? FOOT * TALL : 0; if (G) for (const t of Object.values(tops)) for (const m of t.parts) if (m.isTag) m.visible = t === stack()[0] && !f && !t.zip;
@@ -668,7 +670,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const choose = k => { if (outfit.pick === k) return; outfit.pick = k; use(); paint(); keep(); };
   const styling = on => { $('panel').classList.toggle('styling', on); $('styling').setAttribute('aria-expanded', on); $('adjust').setAttribute('aria-expanded', on); tab(on ? 'b' : ''); };      // one button holds buttons, sleeves and tuck
   const tab = t => { $('panel').dataset.tab = t; for (const x of $('tabs').children) if (x.dataset.p) x.setAttribute('aria-expanded', x.dataset.p === t); };
-  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (mode === 'wear') $('adjust').click(); else styling(false); });
+  addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (mode === 'wear') $('adjust').click(); });
   $('look').onclick = e => { const b = e.target.closest('button'); if (b) look(b.dataset.k); };
   let asked = 0;
   const zipTo = n => { state.open = state.open.map((_, i) => i < n); wear(); };
@@ -691,7 +693,6 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   $('roll').onclick = e => { const b = e.target.closest('button'); if (b) { state.down = [!!+b.dataset.d, !!+b.dataset.d]; wear(); } };
   $('arms').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.i) state.down[+b.dataset.i] = !state.down[+b.dataset.i]; else state.cuff[+b.dataset.c] = !state.cuff[+b.dataset.c]; wear(); };
   $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (!b.dataset.p) return; tab($('panel').dataset.tab === b.dataset.p ? '' : b.dataset.p); };
-  $('styling').onclick = () => styling($('styling').getAttribute('aria-expanded') !== 'true');
   for (const b of document.querySelectorAll('.turn')) b.onclick = () => { const a = [0, -90, 180, 90], d = Math.round(v.yawT * 2 / Math.PI) & 3; go(a[({ 0: 0, 3: 1, 2: 2, 1: 3 })[d] + 1 & 3]); };
   const toggle = i => { if (view !== 'try') return; if (Array.isArray(i)) { at = outfit.tops.indexOf(i[0]); choose(i[0]); i = i[1]; } if (G.zip) { zipTo(state.open.every(Boolean) ? 1 : 12); return; } if (i >= G.nb) { const c = i - G.nb; if (state.down[c]) { state.cuff[c] = !state.cuff[c]; wear(); } return; } state.open[i] = !state.open[i]; wear(); };
   $('btns').onclick = e => { const b = e.target.closest('button'); if (b) toggle(+b.dataset.i); };
@@ -709,7 +710,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   };
   const pts = new Map; let down = null, pinch = 0;
   const hit = e => { let best = null, bd = 18; const q = new THREE.Vector3; for (const g of stack()) g.spots.forEach((s, i) => { q.copy(s).applyAxisAngle(new THREE.Vector3(0, 1, 0), v.yaw); if (s.y < 0 || (s.n ? s.n.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), v.yaw).z : q.z) < .1) return; q.multiplyScalar(TALL); q.y += fig.position.y; q.project(cam); const d = Math.hypot((q.x + 1) / 2 * innerWidth - e.clientX, (1 - q.y) / 2 * innerHeight - e.clientY); if (d < bd) { bd = d; best = [g.id, i]; } }); return best; };
-  canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); down = [e.clientX, e.clientY, 0]; pinch = 0; };
+  canvas.onpointerdown = e => { $('toast').classList.remove('on'); canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); down = [e.clientX, e.clientY, 0]; pinch = 0; };
   canvas.onpointermove = e => {
     const p = pts.get(e.pointerId); if (!p) { canvas.classList.toggle('hit', !!hit(e)); return; } const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY; if (down) down[2] += Math.abs(dx) + Math.abs(dy);
     if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) v.zoom = v.zoomT = Math.min(7, Math.max(1, v.zoomT * d / pinch)); pinch = d; return; }
@@ -722,7 +723,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   if (outfit.look === 'form') mannequin().catch(() => {});
   await dress(outfit.tops, outfit.bottom); size(); addEventListener('resize', () => { size(); const up = innerWidth / innerHeight < .95; if (up ? !tall : !room) tex(up ? 'room-tall.webp' : 'room.webp', 1).then(t => { up ? tall = t : room = t; size(); dirty(); }); });
   // once the first picture has settled, get ready for the first change
-  setTimeout(async () => { try { await move(posed()); G.warm(); await mannequin(); look(outfit.look); } catch { /* fetched again when needed */ } finally { document.documentElement.dataset.ready = '1'; dispatchEvent(new Event('ready')); } }, 900);
+  setTimeout(async () => { try { await move(posed()); G.warm(); await mannequin(); look(outfit.look); } catch { /* fetched again when needed */ } finally { document.documentElement.dataset.ready = '1'; dispatchEvent(new Event('ready')); try { if (!localStorage.getItem('wardrobe3d-hello')) { localStorage.setItem('wardrobe3d-hello', '1'); say('Drag to turn. Tap any piece to change it.', 5200); } } catch {} } }, 900);
   let last = '';
   (function loop() {
     requestAnimationFrame(loop);
