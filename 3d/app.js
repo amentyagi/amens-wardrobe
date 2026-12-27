@@ -289,23 +289,22 @@ function quilt(p, u, v, L) {
 }
 const loft = ([, row, seam, zip]) => { const f = Math.abs(row - Math.round(row)) * 6, e = (d, w) => { const t = Math.min(1, Math.max(0, d) / w); return 1 - (1 - t) ** 2.4; }; return e(f, 3) * e(seam, 3) * e(zip - .75, 1.6); };
 const TROUSERS = {
-  olive: { name: 'Olive-brown trousers', note: 'Bootcut, sharp crease', short: 'Olive-brown', cloth: { color: '#7a5f3d', rough: .85, sheen: .2, sheenColor: '#a58a63', weave: '2.2', tone: '.35', slub: '.18', bump: '.25', crease: '46.', crumple: '.42', pants: 1 }, tex: ['weave_a', 'weave_n'] },
   graphite: { name: 'Graphite pleated pants', note: 'Wide leg, fine check', short: 'Graphite', cloth: { color: '#434546', rough: .88, sheen: .22, sheenColor: '#6a6c6e', weave: '11.2', tone: '1.', slub: '.14', bump: '.22', crease: '52.', crumple: '.4', pants: 1, pleat: 1 }, tex: ['glen_a', 'glen_n'] },
   jeans: { name: 'Blue bootcut jeans', note: 'Mid-blue denim, faded, gold stitching', short: 'Blue jeans', cloth: { color: '#ffffff', rough: .84, sheen: .12, sheenColor: '#6d8fb5', weave: '5.12', tone: '0.', slub: '0.', bump: '.55', crease: '38.', crumple: '.55', pants: 1, jean: 1 }, tex: ['denim_a', 'denim_n'] } };
 const SHOES = {
   loafer: { name: 'Taupe suede loafers', note: 'Hand-stitched, off-white sole', short: 'Suede loafers', file: 'loafer', suede: '#ab998b', sole: '#e2dccf', lining: '#b9a898', thread: '#d6cabd', fine: '#93816f' } };
 // how each top is worn: open buttons; tuck front, back, left, right; sleeves down left, right; cuffs buttoned left, right
 const fresh = k => ({ open: (TOPS[k].wear?.open || (TOPS[k].file === 'polo' ? [1, 1, 0] : [1, 1, 0, 0, 0, 0, 0])).map(Boolean), tuck: [0, 0, 0, 0], down: [...(TOPS[k].wear?.down || [false, false])], cuff: [true, true] });
-const outfit = { look: 'ghost', tops: ['linen'], pick: 'linen', bottom: 'olive', shoes: 'loafer', worn: Object.fromEntries(Object.keys(TOPS).map(k => [k, fresh(k)])) };
+const outfit = { look: 'ghost', tops: ['linen'], pick: 'linen', bottom: 'jeans', shoes: 'loafer', worn: Object.fromEntries(Object.keys(TOPS).map(k => [k, fresh(k)])) };
 const MOST = 3, order = t => [...t.filter(k => !TOPS[k].last), ...t.filter(k => TOPS[k].last)];      // a jacket always goes on last
 // put together for a Deep Autumn colouring: warm, deep and earthy near the face, black and navy further away or warmed up
 const LOOKS = [
-  { name: 'Forest walk', why: 'Deep green on olive-brown, warm from head to toe', tops: ['linen'], bottom: 'olive', worn: { linen: { tuck: [1, 0, 0, 0] } } },
+  { name: 'Forest walk', why: 'Deep green on faded blue, soft suede below', tops: ['linen'], bottom: 'jeans', worn: { linen: { tuck: [1, 0, 0, 0] } } },
   { name: 'Old library', why: 'Brown knit over green, your two richest colours', tops: ['linen', 'brown'], bottom: 'graphite', worn: { linen: { down: [1, 1] } } },
   { name: 'First frost', why: 'Warm brown at the neck softens the black', tops: ['brown', 'puffer'], bottom: 'jeans' },
   { name: 'Corner café', why: 'Cream stripes over faded blue, bright at your face', tops: ['polo'], bottom: 'jeans', worn: { polo: { tuck: [1, 1, 1, 1] } } },
-  { name: 'Blue hour', why: 'Dark navy, warmed up by olive-brown', tops: ['navy'], bottom: 'olive', worn: { navy: { tuck: [1, 1, 1, 1] } } },
-  { name: 'Slow Sunday', why: 'The green shirt worn open over stripes', tops: ['polo', 'linen'], bottom: 'olive', worn: { linen: { open: [1, 1, 1, 1, 1, 1, 1] } } },
+  { name: 'Blue hour', why: 'Navy and graphite, warmed up by taupe suede', tops: ['navy'], bottom: 'graphite', worn: { navy: { tuck: [1, 1, 1, 1] } } },
+  { name: 'Slow Sunday', why: 'The green shirt worn open over stripes', tops: ['polo', 'linen'], bottom: 'graphite', worn: { linen: { open: [1, 1, 1, 1, 1, 1, 1] } } },
   { name: 'Night train', why: 'Green keeps an all-dark outfit warm', tops: ['linen', 'puffer'], bottom: 'graphite', worn: { linen: { down: [1, 1] } } }];
 const fits = (s, k) => s?.open?.length === outfit.worn[k].open.length && s?.tuck?.length === 4;
 try {
@@ -478,7 +477,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const tri = new THREE.BufferGeometry; tri.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
   const quad = (f, u, x) => { const s = new THREE.Scene, m = new THREE.Mesh(tri, new THREE.ShaderMaterial({ uniforms: u, vertexShader: 'varying vec2 v;void main(){v=position.xy*.5+.5;gl_Position=vec4(position.xy,1.,1.);}', fragmentShader: f, depthTest: false, depthWrite: false, ...x })); m.frustumCulled = false; s.add(m); return { s, u }; };
   const cam0 = new THREE.Camera;
-  const back = quad('varying vec2 v;uniform sampler2D t;uniform sampler2D w;uniform vec4 r,q;uniform float a;void main(){vec2 R=r.xy+v*r.zw;R.y=abs(R.y);vec3 c=texture2D(t,clamp(R,.001,.999)).rgb;vec2 p=q.xy+v*q.zw;float k=p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.?texture2D(w,p).r:0.;gl_FragColor=vec4(mix(c,vec3(.105,.050,.016),k*a),1.);}', { t: { value: room }, r: { value: new THREE.Vector4 }, w: { value: null }, q: { value: new THREE.Vector4 }, a: { value: .15 } });
+  const back = quad('varying vec2 v;uniform sampler2D t;uniform sampler2D w;uniform vec4 r,q;uniform float a;void main(){vec2 R=r.xy+v*r.zw;R.y=abs(R.y);vec3 c=texture2D(t,clamp(R,.001,.999)).rgb;vec2 p=q.xy+v*q.zw;float k=p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.?texture2D(w,p).r:0.;gl_FragColor=vec4(mix(c,vec3(.105,.050,.016),k*a),1.);}', { t: { value: room }, r: { value: new THREE.Vector4 }, w: { value: null }, q: { value: new THREE.Vector4 }, a: { value: 0 } });
   const words = {}, word = t => words[t] ||= (() => { const c = document.createElement('canvas'), g = c.getContext('2d'), f = '700 300px -apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,"Helvetica Neue",system-ui,sans-serif'; g.font = f; g.letterSpacing = '-16px'; c.width = Math.ceil(g.measureText(t).width) + 24; c.height = 330; g.font = f; g.letterSpacing = '-16px'; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, 330); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.fillText(t, 12, 258); const x = new THREE.CanvasTexture(c); x.generateMipmaps = false; x.minFilter = THREE.LinearFilter; x.asp = c.width / 330; return x; })(), shot = { bg: null };
   const copy = quad('varying vec2 v;uniform sampler2D t;uniform float a;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,a);}', { t: { value: null }, a: { value: 1 } }, { transparent: true });
   const show = quad('varying vec2 v;uniform sampler2D t;void main(){vec3 c=max(texture2D(t,v).rgb,0.);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);gl_FragColor=vec4(c+(n-.5)/255.,1.);}', { t: { value: null } });
@@ -489,7 +488,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     const pr = Math.min(devicePixelRatio || 1, phone ? 2 : 1.75); const w = Math.round(innerWidth * pr), h = Math.round(innerHeight * pr); if (w === W && h === H) return; W = w; H = h; R.setSize(w, h, false); rt?.dispose(); acc?.dispose();
     rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }); acc = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); if (!R.extensions.has('EXT_float_blend') || !R.extensions.has('EXT_color_buffer_float')) acc.texture.type = THREE.HalfFloatType; dirty();
   }
-  let line = 0; const floorLine = () => { const t = ['slots', 'prog', 'panel'].map(i => $(i).getBoundingClientRect()).filter(b => b.height && b.top > innerHeight * .4).map(b => b.top); return line = t.length ? Math.min(...t) : line || innerHeight * .8; };
+  let line = 0; const floorLine = () => { const t = (innerWidth <= 1000 || innerWidth < innerHeight ? ['slots', 'prog', 'panel'] : ['dock', 'lookbar']).map(i => $(i).getBoundingClientRect()).filter(b => b.height && b.top > innerHeight * .4).map(b => b.top); return line = t.length ? Math.min(...t) : line || innerHeight * .8; };
   function frameView(jx, jy) {                        // which part of the room we look at, in metres at the figure
     const asp = W / H, small = innerWidth <= 1000 || asp < 1, img = asp < .95 ? tall || room : room || tall, IH = img === tall ? VH / (.6 / .483) ** -1 : VH, IW = IH * (img === tall ? .75 : 1.8), top = img === tall ? .655 * IH : .8665 * IH;
     const p = (innerHeight - floorLine() + 6) / innerHeight; let h = Math.min(small ? 1.86 / (1 - p - .1) : Math.min(VH, 1.84 / (1 - p - .07)), IW / asp);
@@ -535,22 +534,23 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   $('sides').innerHTML = sides.map((x, i) => `<button data-i="${i}">${x}</button>`).join('');
   $('arms').innerHTML = ['Left', 'Right'].map((x, i) => `<button data-i="${i}" aria-label="${x} sleeve">${x}<b></b></button>`).join('') + ['Left', 'Right'].map((x, i) => `<button data-c="${i}" aria-label="${x} cuff">${x[0]} cuff</button>`).join('');
   const card = (k, o, on) => `<button data-k="${k}" aria-label="${o.name}" aria-pressed="${on}"><span class="pic"><img src="th_${k}.webp" alt=""></span><b>${o.short}</b></button>`, esc = (q, k) => document.querySelector(`${q}[data-slot="${k}"]`);
+  let how = '';                                      // in words: how the picked top is worn
   function paint() {
     const up = G.knit ? 'Pushed' : 'Rolled';
     [...$('arms').children].forEach((b, i) => { const k = i % 2, t = b.querySelector('b'); if (i < 2) { b.setAttribute('aria-pressed', state.down[k]); t.textContent = state.down[k] ? '↓' : '↑'; b.setAttribute('aria-label', `${k ? 'Right' : 'Left'} sleeve ${state.down[k] ? 'down' : up.toLowerCase() + ' up'}`); } else { b.hidden = G.knit || !state.down[k]; b.setAttribute('aria-pressed', state.down[k] && state.cuff[k]); b.setAttribute('aria-label', `${k ? 'Right' : 'Left'} cuff ${state.cuff[k] ? 'buttoned' : 'undone'}`); } });
     for (const b of $('roll').children) { b.setAttribute('aria-pressed', state.down.every(d => +d === +b.dataset.d)); b.setAttribute('aria-label', +b.dataset.d ? 'Both sleeves down' : `Both sleeves ${up.toLowerCase()} up`); }
-    const zip = G.zip, open = state.open.filter(Boolean).length; $('panel').classList.toggle('zip', !!zip); $('tabs').querySelector('[data-p=b]').textContent = zip ? 'Zip' : 'Buttons'; if (zip) { if (/[st]/.test($('panel').dataset.tab)) tab('b'); $('slide').value = 12 - Math.max(1, open); for (const b of $('zip').children) b.setAttribute('aria-pressed', +b.dataset.z === Math.max(1, open)); }
+    const zip = G.zip, open = state.open.filter(Boolean).length; $('panel').classList.toggle('zip', !!zip); $('tabs').firstElementChild.textContent = zip ? 'Zip' : 'Buttons'; if (zip) { if (/[st]/.test($('panel').dataset.tab)) tab('b'); $('slide').value = 12 - Math.max(1, open); for (const b of $('zip').children) b.setAttribute('aria-pressed', +b.dataset.z === Math.max(1, open)); }
     [...$('btns').children].forEach((b, i) => b.setAttribute('aria-pressed', !state.open[i])); $('all').textContent = state.open.every(Boolean) ? 'Fasten all' : 'Undo all';
     [...$('sides').children].forEach((b, i) => { b.setAttribute('aria-pressed', !!state.tuck[i]); b.setAttribute('aria-label', `${sides[i]} ${state.tuck[i] ? 'tucked in' : 'out'}`); });
     for (const b of $('tuck').children) b.setAttribute('aria-pressed', b.dataset.t === state.tuck.join(''));
     const T = state.tuck, t = T.every(Boolean) ? 'tucked in all round' : T.join('') === '1000' ? 'front tucked in' : T.some(Boolean) ? 'partly tucked in' : 'worn loose', d = state.down;
-    $('how').textContent = (d[0] !== d[1] ? 'One sleeve ' + up.toLowerCase() + ' up' : d[0] ? 'Sleeves down' : 'Sleeves ' + up.toLowerCase() + ' up') + ', ' + t; if (zip) $('how').textContent = open >= 12 ? 'Worn open' : open < 2 ? 'Zipped up' : 'Partly zipped'; pose(); dirty();
+    how = zip ? open >= 12 ? 'Worn open' : open < 2 ? 'Zipped up' : 'Partly zipped' : (d[0] !== d[1] ? 'One sleeve ' + up.toLowerCase() + ' up' : d[0] ? 'Sleeves down' : 'Sleeves ' + up.toLowerCase() + ' up') + ', ' + t; pose(); dirty();
     list();
   }
   // ---------- the three sections: Try on, Suggested, Wardrobe
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, CROSS = svg('M7 7l10 10M17 7L7 17'), LEFT = svg('M15 5l-7 7 7 7'), RIGHT = svg('M9 5l7 7-7 7'), NAMES = ['Base', 'Layer', 'Outer'];
   let view = 'try', at = 0, mode = 'cards', shelf = 'ideas', idea = 0, mine = null, kept = [];       // at: 0, 1, 2 (which top), legs, feet or order
-  try { const s = JSON.parse(localStorage.getItem('wardrobe3d-looks')); if (Array.isArray(s)) kept = s.filter(l => l?.tops?.length && l.tops.every(k => TOPS[k]) && TROUSERS[l.bottom] && SHOES[l.shoes]); } catch {}
+  try { const s = JSON.parse(localStorage.getItem('wardrobe3d-looks')); if (Array.isArray(s)) kept = s.map(l => TROUSERS[l?.bottom] ? l : { ...l, bottom: 'jeans' }).filter(l => l?.tops?.length && l.tops.every(k => TOPS[k]) && TROUSERS[l.bottom] && SHOES[l.shoes]); } catch {}
   waiting = () => mine; const small = () => innerWidth <= 1000 || innerWidth < innerHeight, look1 = () => (shelf === 'ideas' ? LOOKS : kept)[idea];
   const dup = o => JSON.parse(JSON.stringify(o)), sign = o => [...o.tops, o.bottom, o.shoes, ...o.tops.map(k => JSON.stringify(o.worn[k]))].join('|');
   const full = l => ({ tops: l.tops, bottom: l.bottom, shoes: l.shoes || 'loafer', worn: Object.fromEntries(l.tops.map(k => { const f = fresh(k), w = l.worn?.[k] || {}; return [k, { ...f, ...w, open: (w.open || f.open).map(Boolean), tuck: [...(w.tuck || f.tuck)], down: (w.down || f.down).map(Boolean) }]; })) });
@@ -570,12 +570,14 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     for (const b of $('views').children) b.setAttribute('aria-pressed', b.dataset.v === view);
     $('look').hidden = view === 'closet'; if (view === 'try') tryOn(T, n); else if (view === 'looks') suggested(T); else closet();
   }
+  const title = (a, b) => { $('name').textContent = a; $('with').textContent = b; }, saved_ = on => { for (const b of [$('save'), $('save2')]) { b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Remove this look from Saved' : 'Save this look'); b.querySelector('span').textContent = on ? 'Saved' : 'Save'; } };
   function tryOn(T, n) {
     if (typeof at === 'number' && at > n) at = n; const top = typeof at === 'number', k = slotNow(), S = [...NAMES.slice(0, Math.min(MOST, n + 1)).map((x, i) => [i, x]), ['legs', 'Trousers'], ['feet', 'Shoes'], ['order', 'Order']];
     fill($('slots'), S.map(([s, x]) => `<button data-s="${s}" data-f="${s}" aria-pressed="${s === at}">${x}</button>`).join('')); if (small()) $('slots').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (top && k && outfit.pick !== k && tops[k]) return choose(k);      // words and controls always belong to the slot that is open
     const wearing = top && k; $('panel').classList.toggle('bare', !wearing); $('adjust').disabled = !wearing; if (!wearing && mode === 'wear') { mode = 'cards'; document.body.dataset.mode = at === 'order' ? 'order' : mode; } $('adjust').setAttribute('aria-pressed', mode === 'wear');
-    const o = k && piece(k); $('nowpic').hidden = !o; if (o) $('nowpic').src = `th_${k}.webp`; $('now').textContent = o ? o.name : at === 'order' ? 'Layer order' : 'No ' + (at === 1 ? 'layer' : 'outer layer'); if (!wearing) $('how').textContent = o ? o.note : at === 'order' ? 'Closest to the body first' : 'Pick one from the sides';
-    const on = found(outfit) >= 0; for (const b of [$('save'), $('save2')]) { b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Remove this look from Saved' : 'Save this look'); } $('save').textContent = on ? 'Saved' : 'Save look';
+    const o = k && piece(k); $('styling').disabled = !wearing; title(o ? o.name : at === 'order' ? 'Layer order' : at === 1 ? 'No layer' : 'No outer layer', wearing ? how : o ? o.note : at === 'order' ? 'From the body outwards' : 'Pick one from the cards');
+    $('save').hidden = false; saved_(found(outfit) >= 0);
     if (at === 'order') order_(T, n); else cards();
   }
   // ---------- cards to swipe: the piece being worn is in the middle
@@ -583,17 +585,18 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const cards = () => {
     const top = typeof at === 'number', L = top ? TOPS : at === 'legs' ? TROUSERS : SHOES, now = slotNow() || 'none';
     const ids = [...(top && at > 0 ? ['none'] : []), ...Object.keys(L).filter(k => !top || k === now || !outfit.tops.includes(k))], s = at + ids.join(); $('deck').setAttribute('aria-label', top ? NAMES[at] + ', choose a top' : at === 'legs' ? 'Trousers' : 'Shoes');
-    if (s !== sig) { sig = s; deck = ids; $('deck').innerHTML = ids.map(k => k === 'none' ? `<button class="card glass none" data-k="none"><i>${svg('M5.600 5.600l12.800 12.800M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z')}</i><b>${at === 1 ? 'No layer' : 'No outer layer'}</b></button>` : `<button class="card glass" data-k="${k}"><img src="th_${k}.webp" alt="" draggable="false"><b>${L[k].name}</b></button>`).join(''); pos = goal = ids.indexOf(now); }
+    if (s !== sig) { sig = s; deck = ids; $('deck').innerHTML = ids.map(k => k === 'none' ? `<button class="card glass none" data-k="none"><i>${svg('M5.600 5.600l12.800 12.800M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z')}</i><b>${at === 1 ? 'No layer' : 'No outer'}</b></button>` : `<button class="card glass" data-k="${k}" aria-label="${L[k].name}"><img src="th_${k}.webp" alt="" draggable="false"><b>${L[k].short}</b></button>`).join(''); pos = goal = ids.indexOf(now); }
     else if (!swipe && !late) goal = close_(ids.indexOf(now));
-    for (const b of document.querySelectorAll('.arrow')) b.hidden = deck.length < 2; $('only').hidden = deck.length > 1; lay();
+    lay();
   };
   const loops = () => deck.length > 2, mod = i => (i % deck.length + deck.length) % deck.length, close_ = i => { if (!loops()) return i; const n = deck.length; return i + Math.round((goal - i) / n) * n; };
   function lay() {
-    cancelAnimationFrame(spin); const n = deck.length, sm = small(), W = innerWidth, g1 = Math.min(W * .225, 330), g2 = Math.min(150, (W / 2 - g1 - 130)), cur = mod(Math.round(goal));
+    cancelAnimationFrame(spin); const n = deck.length, sm = small(), W = innerWidth, g1 = Math.min(W * .21, 330), g2 = Math.min(150, (W / 2 - g1 - 90)), cur = mod(Math.round(goal));
     if (!swipe) { const d = goal - pos; pos = Math.abs(d) < .004 || still ? goal : pos + d * .2; }
     [...$('deck').children].forEach((e, i) => { let d = i - pos; if (loops()) d -= Math.round(d / n) * n; const a = Math.abs(d), s = Math.sign(d) || 1, far = loops() ? Math.min(1, Math.max(0, (n / 2 - a) * 3)) : 1;
-      const x = sm ? d * 108 : s * (a < 1 ? g1 * (.55 + .45 * a) : g1 + (a - 1) * g2), k = sm ? 1 : a < 1 ? .8 + .2 * a : 1 - Math.min(2, a - 1) * .2, o = far * (sm ? 1 : Math.min(1, Math.max(0, (a - .35) * 2)) * Math.min(1, Math.max(0, (g2 > 90 ? 2.7 : 1.7) - a) * 2)); e.style.transform = `translate(${x}px,0) scale(${k})`; e.style.opacity = o; e.style.zIndex = 9 - Math.round(a * 2);
-      const seen = o > .3 && (sm ? Math.abs(x) < W / 2 : i !== cur); e.style.pointerEvents = seen ? '' : 'none'; e.tabIndex = seen ? 0 : -1; e.setAttribute('aria-hidden', !seen); e.setAttribute('aria-pressed', i === cur); });
+      const two = n === 2;                      // only two to choose from: one either side, the worn one marked
+      const x = two ? (i - .5) * (sm ? 108 : 2 * g1) : sm ? d * 108 : s * (a < 1 ? g1 * (.55 + .45 * a) : g1 + (a - 1) * g2), k = sm || two ? 1 : a < 1 ? .8 + .2 * a : 1 - Math.min(2, a - 1) * .2, o = two ? 1 : far * (sm ? 1 : Math.min(1, Math.max(0, (a - .35) * 2)) * Math.min(1, Math.max(0, (g2 > 90 ? 2.7 : 1.7) - a) * 2)); e.style.transform = `translate(${x}px,0) scale(${k})`; e.style.opacity = o; e.style.zIndex = 9 - Math.round(a * 2);
+      const seen = o > .3 && (sm ? Math.abs(x) < W / 2 : two || i !== cur); e.style.pointerEvents = seen ? '' : 'none'; e.tabIndex = seen ? 0 : -1; e.setAttribute('aria-hidden', !seen); e.setAttribute('aria-pressed', i === cur); });
     if (pos !== goal && !swipe) spin = requestAnimationFrame(lay);
   }
   const turnTo = (i, wait = 420) => { goal = loops() ? i : Math.max(0, Math.min(deck.length - 1, i)); lay(); clearTimeout(late); late = setTimeout(() => { late = 0; const k = deck[mod(goal)]; if (k !== (slotNow() || 'none')) put_(k); }, wait); };      // several quick swipes only change the clothes once
@@ -607,7 +610,6 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const letGo = e => { if (!swipe) return; const s = swipe; swipe = null; if (s.m >= 5) { const v = performance.now() - s.t < 60 ? s.v : 0; let i = Math.round(pos - v * 55 / (small() ? 108 : 190)); if (i === Math.round(s.p) && Math.abs(pos - s.p) > .28) i += Math.sign(pos - s.p); turnTo(i); } else if (e.type === 'pointercancel') lay(); };
   let dragged = -1e9; addEventListener('pointerup', e => { if (swipe && swipe.m >= 5) dragged = performance.now(); letGo(e); }); addEventListener('pointercancel', letGo);
   $('deck').onclick = e => { const b = e.target.closest('.card'); if (!b || performance.now() - dragged < 90) return; const i = deck.indexOf(b.dataset.k), n = deck.length; let d = i - goal; if (loops()) d -= Math.round(d / n) * n; turnTo(goal + d, 60); };
-  for (const b of document.querySelectorAll('.arrow')) b.onclick = () => turnTo(goal + +b.dataset.step);
   // ---------- the order the tops go on
   function order_(T, n) {
     fill($('order'), (n > 1 ? '<ol>' + T.map((k, i) => { const o = TOPS[k], up = i < n - 1 && !TOPS[T[i + 1]].last, down = i > 0 && !o.last; return `<li data-k="${k}"><img src="th_${k}.webp" alt="" draggable="false"><span><small>${NAMES[i]}</small><b>${o.short}</b></span><div>${o.last ? '<em>Stays on top</em>' : `<button class="round" data-m="-1" data-f="${k}-" aria-label="Move the ${o.name.toLowerCase()} closer to the body" ${down ? '' : 'disabled'}>${LEFT}</button><button class="round" data-m="1" data-f="${k}+" aria-label="Move the ${o.name.toLowerCase()} further out" ${up ? '' : 'disabled'}>${RIGHT}</button>`}<button class="round x" data-x data-f="${k}x" aria-label="Take off the ${o.name.toLowerCase()}">${CROSS}</button></div></li>`; }).join('') + '</ol>' : '<p>Add a second top to choose which one goes over the other.</p>') + (n < MOST ? `<button class="more" data-add data-f="add">${n > 1 ? 'Add one more' : 'Add a layer'}</button>` : ''));
@@ -622,11 +624,11 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   // ---------- suggested looks
   function suggested(T) {
     const L = shelf === 'ideas' ? LOOKS : kept, l = L[idea], none = !l; for (const b of $('shelf').children) b.setAttribute('aria-pressed', b.dataset.h === shelf); $('saved').textContent = kept.length ? `Saved ${kept.length}` : 'Saved';
-    fill($('segs'), L.map((x, i) => `<i${i === idea ? ' class="on"' : ''}></i>`).join('')); for (const b of $('prog').querySelectorAll('[data-go]')) b.disabled = L.length < 2; $('ideas').hidden = none;
-    if (none) { $('name').textContent = 'Nothing saved yet'; $('with').textContent = 'Save a look here or in Try on and it will be kept.'; return; }
-    const o = full(l), on = found(o) >= 0; $('name').textContent = l.name; $('with').textContent = l.why || 'Saved by you';
-    fill($('tiles'), [...[...o.tops].reverse().map((k, i) => [k, o.tops.length < 2 ? 'Top' : i === 0 ? 'Outer layer' : i === o.tops.length - 1 ? 'Base' : 'Layer']), [o.bottom, 'Trousers'], [o.shoes, 'Shoes']].map(([k, x]) => `<button class="tile" data-k="${k}" data-f="${k}" aria-label="${x}: ${piece(k).name}. Change it in Try on"><img src="th_${k}.webp" alt=""><span><small>${x}</small><b>${piece(k).name}</b></span></button>`).join(''));
-    $('hold').textContent = on ? 'Saved' : 'Save'; $('hold').setAttribute('aria-pressed', on);
+    fill($('segs'), L.map((x, i) => `<i${i === idea ? ' class="on"' : ''}></i>`).join('')); for (const b of $('prog').querySelectorAll('[data-go]')) b.disabled = L.length < 2; $('ideas').hidden = none; $('lookbar').classList.toggle('empty', none); $('save').hidden = none;
+    if (none) { title('Nothing saved yet', 'Save a look here or in Try on and it will be kept.'); return; }
+    const o = full(l), on = found(o) >= 0; title(l.name, l.why || 'Saved by you');
+    fill($('tiles'), [...[...o.tops].reverse().map((k, i) => [k, o.tops.length < 2 ? 'Top' : i === 0 ? 'Outer layer' : i === o.tops.length - 1 ? 'Base' : 'Layer']), [o.bottom, 'Trousers'], [o.shoes, 'Shoes']].map(([k, x]) => `<button class="tile" data-k="${k}" data-f="${k}" title="${piece(k).name}" aria-label="${x}: ${piece(k).name}. Change it in Try on"><img src="th_${k}.webp" alt=""><span><small>${x}</small><b>${piece(k).name}</b></span></button>`).join(''));
+    $('hold').textContent = on ? 'Saved' : 'Save'; $('hold').setAttribute('aria-pressed', on); saved_(on);
   }
   const stored = i => files['look-' + i] ? file('look-' + i) : file('look-' + i, 9e4), baked = i => stored(i).then(F => F.sig === sign(full(LOOKS[i])) ? LOOKS[i].tops.map((k, j) => ({ p: Float32Array.from(F.A['p' + j]), t: Float32Array.from(F.A['t' + j]) })) : null).catch(() => null);
   const show_u = () => { const l = look1(); list(); if (l) { if (shelf === 'ideas') setTimeout(() => stored((idea + 1) % LOOKS.length).catch(() => {}), 1200); return put(full(l), shelf === 'ideas' ? baked(idea) : null); } dirty(); };
@@ -649,7 +651,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
 
   let lent = false;                                  // the figure is wearing a suggested look
   const go_ = v2 => {                                // move between the sections; the outfit in Try on waits there
-    if (v2 === view) return; const was = view; if (was === 'try') { mine = dup(outfit); lent = false; } if (v2 === 'looks') lent = true; view = v2; go(0); $('panel').dataset.tab = ''; tab('');
+    if (v2 === view) return; const was = view; if (was === 'try') { mine = dup(outfit); lent = false; } if (v2 === 'looks') lent = true; view = v2; go(0); styling(false);
     if (v2 === 'looks') show_u(); else if (v2 === 'try') { const o = mine; mine = null; if (o && lent) { outfit.pick = o.pick; for (const x in o.worn) Object.assign(outfit.worn[x], o.worn[x]); list(); dress(o.tops, o.bottom, o.shoes); } else { list(); if (at === 'feet') feetView(); } } else if (was === 'looks') { list(); } else list();
     if (v2 === 'closet') $('closet').scrollTop = 0; size(); dirty();
   };
@@ -658,7 +660,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const slot = s => { const was = at; at = s; mode = 'cards'; if (typeof s === 'number' && outfit.tops[s]) choose(outfit.tops[s]); styling(false); list(); if (s === 'feet') feetView(); else if (was === 'feet') go(0); if (was === 'feet' || s === 'order' || was === 'order') { size(); dirty(); } };
   $('slots').onclick = e => { const b = e.target.closest('button'); if (b) { const s = b.dataset.s; slot(/\d/.test(s) ? +s : s); } };
   $('adjust').onclick = () => { mode = mode === 'wear' ? 'cards' : 'wear'; styling(mode === 'wear'); list(); };
-  $('save').onclick = $('save2').onclick = () => { heart(outfit); list(); };
+  $('save').onclick = $('save2').onclick = () => { if (view === 'looks') return $('hold').onclick(); heart(outfit); list(); };
   function look(k) {                                  // mannequin or invisible
     const f = k === 'form'; outfit.look = f ? 'form' : 'ghost'; if (mine) mine.look = outfit.look; if (f && !body) mannequin().then(() => { look(outfit.look); dirty(); }).catch(() => {}); if (body) body.visible = f; form.visible = f; pose(); fig.position.y = f ? FOOT * TALL : 0; if (G) for (const t of Object.values(tops)) for (const m of t.parts) if (m.isTag) m.visible = t === stack()[0] && !f && !t.zip;
     for (const b of $('look').children) b.setAttribute('aria-pressed', b.dataset.k === outfit.look); keep(); dirty();
@@ -681,14 +683,16 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
       for (const t of Object.values(tops)) for (const m of t.parts) m.visible = g.includes(t); for (const q of Object.values(legs)) q.visible = q === l; for (const q of Object.values(feet)) q.visible = q === f;
       outfit.tops = T; outfit.bottom = bottom; outfit.shoes = shoes; if (!T.includes(outfit.pick)) outfit.pick = T[T.length - 1]; use();
       const top_ = TOPS[outer()], rest = T.slice(0, -1).reverse().map(k => TOPS[k].short.toLowerCase()), text = (rest.length ? 'over ' + rest.join(' and ') + ', ' : '') + 'with ' + TROUSERS[bottom].name.toLowerCase();
-      $('name').textContent = top_.name; $('with').textContent = text; document.body.style.setProperty('--hh', $('with').parentNode.offsetHeight + 'px'); canvas.setAttribute('aria-label', `${top_.name} ${text} in 3D. Drag to turn it, or use the arrow keys.`);
+      canvas.setAttribute('aria-label', `${top_.name} ${text} in 3D. Drag to turn it, or use the arrow keys.`);
       const ready = B || drapes.get(tag_()); paint(); look(outfit.look); if (!ready) hide(); settle(0, ready);
     } catch (e) { if (mine === asked && G) { $('with').textContent = 'That one could not load. Please try again.'; paint(); } if (!G) throw e; console.warn(e); }
     finally { clearTimeout(slow); if (mine === asked && G) $('load').classList.add('gone'); }
   }
   $('roll').onclick = e => { const b = e.target.closest('button'); if (b) { state.down = [!!+b.dataset.d, !!+b.dataset.d]; wear(); } };
   $('arms').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.i) state.down[+b.dataset.i] = !state.down[+b.dataset.i]; else state.cuff[+b.dataset.c] = !state.cuff[+b.dataset.c]; wear(); };
-  $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'styling') { styling(b.getAttribute('aria-expanded') !== 'true'); return; } if (!b.dataset.p) { const a = [0, -90, 180, 90], d = Math.round(v.yawT * 2 / Math.PI) & 3; go(a[({ 0: 0, 3: 1, 2: 2, 1: 3 })[d] + 1 & 3]); return; } tab($('panel').dataset.tab === b.dataset.p ? '' : b.dataset.p); };
+  $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (!b.dataset.p) return; tab($('panel').dataset.tab === b.dataset.p ? '' : b.dataset.p); };
+  $('styling').onclick = () => styling($('styling').getAttribute('aria-expanded') !== 'true');
+  for (const b of document.querySelectorAll('.turn')) b.onclick = () => { const a = [0, -90, 180, 90], d = Math.round(v.yawT * 2 / Math.PI) & 3; go(a[({ 0: 0, 3: 1, 2: 2, 1: 3 })[d] + 1 & 3]); };
   const toggle = i => { if (view !== 'try') return; if (Array.isArray(i)) { at = outfit.tops.indexOf(i[0]); choose(i[0]); i = i[1]; } if (G.zip) { zipTo(state.open.every(Boolean) ? 1 : 12); return; } if (i >= G.nb) { const c = i - G.nb; if (state.down[c]) { state.cuff[c] = !state.cuff[c]; wear(); } return; } state.open[i] = !state.open[i]; wear(); };
   $('btns').onclick = e => { const b = e.target.closest('button'); if (b) toggle(+b.dataset.i); };
   $('zip').onclick = e => { const b = e.target.closest('button'); if (b) zipTo(+b.dataset.z); };
@@ -723,7 +727,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   (function loop() {
     requestAnimationFrame(loop);
     for (const k of ['yaw', 'zoom', 'px', 'py']) { const d = v[k + 'T'] - v[k]; v[k] = Math.abs(d) < 5e-4 ? v[k + 'T'] : v[k] + d * .16; }
-    document.querySelector('header').classList.toggle('away', v.zoom > 1.25);
+    document.querySelector('header').classList.toggle('away', (v.zoom > 1.25) && !(at === 'feet' && !small() && view === 'try'));
     const now = [v.yaw, v.zoom, v.px, v.py].join(); let mv = now !== last; last = now;
     { const L = stack(); let s = 0; for (const g of L) if (g.step()) s++; if (s) mv = true; if (L.length > 1 || tidy) { moved += s; if (moved > 9 * L.length || tidy === 2 && !s && !L.some(g => g.next)) { hide(); if (tidy === 2) tidy = 0; mv = true; } } }
     if (mv || pts.size) { moving = 4; if (mv) n = 0; } else if (moving > 0) { moving--; if (!moving) n = 0; }
