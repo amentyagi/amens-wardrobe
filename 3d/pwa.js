@@ -5,6 +5,8 @@ document.querySelector('canvas').addEventListener('webglcontextlost', e => { e.p
 document.addEventListener('visibilitychange', () => { if (!document.hidden && lost) again(); });
 if ('serviceWorker' in navigator) (async () => {
   try {
+    // the offline copy waits until the first picture is there, so it never slows the opening
+    if (!navigator.serviceWorker.controller && !document.documentElement.dataset.ready) await Promise.race([new Promise(ok => addEventListener('ready', ok, { once: true })), new Promise(ok => setTimeout(ok, 20000))]);
     const reg = await navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' });
     if (reg.waiting && navigator.serviceWorker.controller) { navigator.serviceWorker.addEventListener('controllerchange', again, { once: true }); reg.waiting.postMessage('use'); return; }
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
