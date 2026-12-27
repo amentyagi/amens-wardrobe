@@ -59,6 +59,16 @@ function subdivide(sv, group, uv, pan, tri, extra, thin = .0013, thick = .0021) 
 }
 
 // ---------- fabric
+function compares() {
+  try {
+    const g = document.createElement('canvas').getContext('webgl2'), sh = (t, s) => { const o = g.createShader(t); g.shaderSource(o, '#version 300 es\nprecision highp float;precision highp sampler2DShadow;' + s); g.compileShader(o); g.attachShader(p, o); }, p = g.createProgram(), px = new Uint8Array(4), got = [];
+    sh(g.VERTEX_SHADER, 'void main(){gl_Position=vec4(0,0,0,1);gl_PointSize=4.;}'); sh(g.FRAGMENT_SHADER, 'uniform sampler2DShadow t;out vec4 o;void main(){o=vec4(texture(t,vec3(.5,.5,.5)));}'); g.linkProgram(p); g.useProgram(p);
+    const t = g.createTexture(), f = g.createFramebuffer(); g.bindTexture(g.TEXTURE_2D, t); g.texStorage2D(g.TEXTURE_2D, 1, g.DEPTH_COMPONENT24, 4, 4);
+    for (const [k, v] of [[g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR], [g.TEXTURE_COMPARE_MODE, g.COMPARE_REF_TO_TEXTURE], [g.TEXTURE_COMPARE_FUNC, g.LEQUAL], [g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE]]) g.texParameteri(g.TEXTURE_2D, k, v);
+    for (const d of [1, 0]) { g.bindFramebuffer(g.FRAMEBUFFER, f); g.framebufferTexture2D(g.FRAMEBUFFER, g.DEPTH_ATTACHMENT, g.TEXTURE_2D, t, 0); g.drawBuffers([g.NONE]); g.readBuffer(g.NONE); g.clearDepth(d); g.clear(g.DEPTH_BUFFER_BIT); g.bindFramebuffer(g.FRAMEBUFFER, null); g.viewport(0, 0, 4, 4); g.drawArrays(g.POINTS, 0, 1); g.readPixels(2, 2, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); got.push(px[0]); }
+    g.getExtension('WEBGL_lose_context')?.loseContext(); return got[0] > 200 && got[1] < 50;
+  } catch { return true; }
+}
 const UM = { value: 0 };                              // 1 when the mannequin has its hands in the pockets
 const UH = { value: .3 };                             // how far out this frame's layer of loose fibres sits
 function fabric(o, T) {
@@ -188,7 +198,7 @@ async function main() {
   const [base, , mc, cr, room, tall] = await Promise.all([file('base', 3.4e6), file(TOPS[outfit.top].file, 3.4e6), tex('macro.webp'), tex('crumple.png'), tex('room.webp', 1), tex('room-tall.webp', 1)]);
   const A = base.A;
   const R = new THREE.WebGLRenderer({ canvas, antialias: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
-  R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFShadowMap; R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.autoClear = false;
+  R.shadowMap.enabled = true; R.shadowMap.type = compares() ? THREE.PCFShadowMap : THREE.BasicShadowMap; canvas.dataset.shadows = R.shadowMap.type === THREE.PCFShadowMap ? 'soft' : 'plain'; R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace; R.autoClear = false;
   const scene = new THREE.Scene, fig = new THREE.Group; scene.add(fig); fig.scale.setScalar(TALL);
   const sheets = {};
   const solid = (n, col, rough) => { const g = new THREE.BufferGeometry, v = new Float32Array(A[n + '_v'].length); for (let i = 0; i < v.length; i++) v[i] = A[n + '_v'][i] / 16000; g.setAttribute('position', new THREE.BufferAttribute(v, 3)); g.setAttribute('normal', new THREE.BufferAttribute(A[n + '_n'], 3, true)); g.setIndex(new THREE.BufferAttribute(A[n + '_t'], 1)); return new THREE.Mesh(g, new THREE.MeshPhysicalMaterial({ color: col, roughness: rough, sheen: .2, sheenRoughness: .6, sheenColor: new THREE.Color('#ffe3cc') })); };
@@ -196,8 +206,9 @@ async function main() {
   body.material.sheenColor.set('#fff4e4');
   const armP = solid('arm_pocket', '#dacfbc', .8), armR = solid('arm_rest', '#dacfbc', .8), hands = {}; for (const m of [armP, armR]) m.material.sheenColor.set('#fff4e4');
   const wearable = m => { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.material.shadowSide = THREE.DoubleSide; fig.add(m); return m; };
-  [body, shoe, sole].forEach(wearable); for (const [k, m] of [['pocket', armP], ['rest', armR]]) { hands[k] = [wearable(m), wearable(new THREE.Mesh(m.geometry, m.material))]; hands[k][1].scale.x = -1; }
-  const pose = () => { const f = outfit.look === 'form', p = !TOPS[outfit.top].long; for (const m of hands.pocket) m.visible = f && p; for (const m of hands.rest) m.visible = f && !p; UM.value = f && p ? 1 : 0; };
+  [body, shoe, sole].forEach(wearable); for (const [k, m] of [['pocket', armP], ['rest', armR]]) { hands[k] = [wearable(m), wearable(new THREE.Mesh(m.geometry, m.material.clone()))]; hands[k][1].scale.x = -1; }
+  for (const m of hands.pocket) { const u = m.userData.u = { uA: { value: new THREE.Vector4(9, 0, 0, .9) } }; m.material.onBeforeCompile = q => { Object.assign(q.uniforms, u); q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nuniform vec4 uA;varying float vAy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAy=position.y;{float g=smoothstep(uA.w-.05,uA.w,position.y);transformed.x+=uA.y*g;transformed.z+=uA.z*g;}'); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uA;varying float vAy;').replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(vAy>uA.x)discard;'); }; }
+  const pose = () => { const f = outfit.look === 'form', p = !TOPS[outfit.top].long; for (const m of hands.pocket) m.visible = f && p; for (const m of hands.rest) m.visible = f && !p; UM.value = f && p ? 1 : 0; const knit = TOPS[outfit.top].file === 'polo'; hands.pocket.forEach((m, i) => m.userData.u.uA.value.set(...(state.down[i] ? [.945, .016, .009, .925] : knit ? [1.035, .010, 0, 1.0] : [9, 0, 0, .9]))); };
   const form = new THREE.Group, FOOT = .038; fig.add(form); {            // tailor's mannequin: turned wooden cap and a round wooden stand
     const m = new THREE.MeshPhysicalMaterial({ color: '#8d5c31', roughness: .42, clearcoat: .55, clearcoatRoughness: .28 });
     m.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvW=position;');

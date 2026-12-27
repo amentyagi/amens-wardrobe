@@ -1,0 +1,33 @@
+{
+ "name": "Amen's wardrobe in 3D",
+ "short_name": "Wardrobe",
+ "description": "Mix and match real clothes in 3D: fasten each button, roll the sleeves, tuck the shirt in and turn it all the way round.",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#cbbda8",
+ "theme_color": "#a89c8c",
+ "lang": "en",
+ "categories": [
+  "lifestyle"
+ ],
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "icon-mask.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
