@@ -71,5 +71,5 @@ export class Cloth{
   if(!this.hem){this.hem=[new Float32Array(33),new Float32Array(33)];for(let i=0;i<this.n;i++){const P=F[4*i+3];if(P===1||P===2){const h=this.hem[P-1],k=Math.min(32,Math.round(Math.abs(F[4*i+1])));h[k]=Math.max(h[k],F[4*i+2])}}for(const h of this.hem)for(let k=0;k<33;k++)if(h[k]<60)h[k]=63}
   const on=a=>{a=((a%4)+4)%4;return R[a<.55||a>3.45?0:a<1.45?1:a<2.55?2:3]};
   for(let i=0;i<this.n;i++){this.tuck[i]=0;const P=F[4*i+3];if(P!==1&&P!==2)continue;const u=F[4*i+1],v=F[4*i+2];if(v<vw-3)continue;const c=u/(this.D.qw||27.4),a=P===1?c:c>=0?2-c:2-c;
-   let w=0;for(let q=-4;q<=4;q++)w+=on(a+q*.045);w=Math.max(0,2*w/9-1);if(!on(a))w=0;if(w<=0)continue;const h=this.hem[P-1][Math.min(32,Math.round(Math.abs(u)))],d=v-vw-(1-w)*(h-vw);if(d>=-3*w){this.tuck[i]=1;this.ty[i]=d>=0?WY-d/100:9}}}
+   let w=0;for(let q=-4;q<=4;q++)w+=on(a+q*.045*(this.D.rw||1));w=Math.max(0,2*w/9-1);if(!on(a))w=0;if(w<=0)continue;const h=this.hem[P-1][Math.min(32,Math.round(Math.abs(u)))],d=v-vw-(1-w)*(h-vw);if(d>=-3*w){this.tuck[i]=1;this.ty[i]=d>=0?WY-d/100:9}}}
 }

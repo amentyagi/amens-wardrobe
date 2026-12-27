@@ -2,10 +2,12 @@
 const K = 25;                                     // pixels per cm
 const F = { y: 8, u: -3, v: -1, w: 35, h: 73 }, SL = { x: 3400, y: 8, u: -23, v: -1, w: 46, h: 38 }, RL = { x: 3400, y: 1690, u: -18, v: 34, w: 36, h: 16 }, LS = { x: 3400, y: 974, u: -17, v: 34, w: 34, h: 28 }, CF = { x: 2560, y: 1980, u: -15, v: 51, w: 30, h: 8.5 };
 const P1 = { y: 8, u: -3, v: -1, w: 36, h: 65 }, P3 = { x: 3520, y: 8, u: -24, v: -1, w: 48, h: 59 };
+const B1 = { y: 8, u: -3, v: -1, w: 36, h: 75 }, B3 = { x: 3520, y: 8, u: -24, v: -1, w: 48, h: 60 };
 export const SHEET = {                             // where each pattern piece sits on the sheet (px), smallest u and v (cm)
   shirt: { size: [4560, 2350], p: [{ x: 8, ...F }, { x: 891, ...F }, { x: 1774, y: 8, u: -32, v: -1, w: 64, h: 75 }, SL, SL, RL, RL,
     { x: 8, y: 1980, u: -24, v: -5, w: 48, h: 6 }, { x: 1230, y: 1980, u: -26, v: -1, w: 52, h: 14 }, LS, LS, CF, CF] },
-  polo: { size: [4730, 2010], p: [{ x: 8, ...P1 }, { x: 916, ...P1 }, { x: 1824, y: 8, u: -33, v: -1, w: 66, h: 65 }, P3, P3, 0, 0, { x: 8, y: 1700, u: -26, v: -5, w: 52, h: 6 }, { x: 1330, y: 1700, u: -32, v: -1, w: 64, h: 11.5 }] } };
+  polo: { size: [4730, 2010], p: [{ x: 8, ...P1 }, { x: 916, ...P1 }, { x: 1824, y: 8, u: -33, v: -1, w: 66, h: 65 }, P3, P3, 0, 0, { x: 8, y: 1700, u: -26, v: -5, w: 52, h: 6 }, { x: 1330, y: 1700, u: -32, v: -1, w: 64, h: 11.5 }] },
+  brown: { size: [4730, 2260], p: [{ x: 8, ...B1 }, { x: 916, ...B1 }, { x: 1824, y: 8, u: -33, v: -1, w: 66, h: 75 }, B3, B3, 0, 0, { x: 8, y: 1950, u: -26, v: -5, w: 52, h: 6 }, { x: 1330, y: 1950, u: -32, v: -1, w: 64, h: 11.5 }] } };
 export const place = (kind, p, u, v) => { const { p: L, size } = SHEET[kind], a = L[p]; return [(a.x + (u - a.u) * K) / size[0], 1 - (a.y + (v - a.v) * K) / size[1]]; };
 export function drawDetail(kind, L, V, scale) {
   const { p: PANELS, size: SIZE } = SHEET[kind];
@@ -21,11 +23,11 @@ export function drawDetail(kind, L, V, scale) {
   const ridge = (pts, w) => { line(pts, w, 'rgba(158,0,0,.55)'); };
   const m = pts => pts.map(q => [-q[0], q[1]]);
   const vline = (u, a, b) => Array.from({ length: 30 }, (_, i) => [u, a + (b - a) * i / 29]);
-  if (kind === 'polo') {                          // knit: soft joins, no topstitching
+  if (kind !== 'shirt') {                          // knit: soft joins, no topstitching
     const join = (pts, d) => { line(pts, 26, 'rgba(100,40,0,.35)'); line(pts, 9, 'rgba(70,150,0,.75)'); line(inset(pts, d), 13, 'rgba(165,0,0,.45)'); }, row = (a, b, v) => { line([[a, v], [b, v]], 16, 'rgba(100,60,0,.45)'); };
     for (const s of [0, 1]) { P = PANELS[s]; join(L.sh, .5); join(L.af, .6); join(L.side, .5); row(-1, 34, L.RIB);
       g.fillStyle = 'rgba(158,0,0,.6)'; g.fillRect(X(-2), Y(7), 3.7 * K, (L.V0 - 7) * K); line([[1.72, 7], [1.72, L.V0 + .1], [-2, L.V0 + .1]], 7, 'rgba(60,170,0,.8)'); line([[1.45, 7], [1.45, L.V0 - .25], [-2, L.V0 - .25]], 3, 'rgba(105,60,0,.7)');
-      if (!s) for (const v of V.slice(0, 3)) { line([[0, v - .62], [0, v + .62]], 11, 'rgba(172,30,0,1)', [2.6, 1.6]); line([[0, v - .52], [0, v + .52]], 3.6, 'rgba(20,255,0,1)'); } }
+      if (!s) if (kind === 'brown') for (const v of V.slice(0, -1)) { line([[-.62, v], [.62, v]], 10, 'rgba(165,30,0,1)', [2.2, 1.4]); line([[-.52, v], [.52, v]], 3.4, 'rgba(20,255,0,1)'); } else for (const v of V.slice(0, 3)) { line([[0, v - .62], [0, v + .62]], 11, 'rgba(172,30,0,1)', [2.6, 1.6]); line([[0, v - .52], [0, v + .52]], 3.6, 'rgba(20,255,0,1)'); } }
     P = PANELS[2]; for (const f of [x => x, m]) { const k = f === m ? -1 : 1; join(f(L.sh), .5 * k); join(f(L.ab), .6 * k); join(f(L.side), .5 * k); } row(-33, 33, L.RIB);
     P = PANELS[3]; join(L.capF, .5); join(m(L.capB), -.5); row(-23, 23, L.CS + .5);
     P = PANELS[8]; { const e = L.leaf, r = [[e[0][0] * .86, 0], ...e.map(q => [q[0] * .985, q[1] - .3]), [e[e.length - 1][0] * .86, 0]]; ridge(r, 16); }
