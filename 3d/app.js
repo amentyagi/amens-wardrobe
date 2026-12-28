@@ -1,5 +1,5 @@
 import * as THREE from './vendor/three.js';
-import { drawDetail, place, SHEET } from './detail.js';
+import { drawDetail, place, SHEET, PATCH } from './detail.js';
 import { depth, covered, tuckIn, outward } from './layer.js';
 import { SDF } from './sim.js';
 const TALL = 1.0167;                                 // figure scale
@@ -47,6 +47,8 @@ function subdivide(sv, group, uv, pan, tri, extra, thin = .0013, thick = .0021) 
   const mid = (a, b) => { const k = ek(a, b); let m = M.get(k); if (m === undefined) { m = rnode.length; M.set(k, m); rnode.push(E.get(ek(node[a], node[b])).id); ruv.push((uv[2 * a] + uv[2 * b]) / 2, (uv[2 * a + 1] + uv[2 * b + 1]) / 2); rpan.push(pan[a]); } return m; };
   for (let t = 0; t < nt; t++) { const a = tri[3 * t], b = tri[3 * t + 1], c = tri[3 * t + 2], x = mid(a, b), y = mid(b, c), z = mid(c, a); idx.push(a, x, z, x, b, y, z, y, c, x, y, z); }
   for (const i of idx) nidx.push(rnode[i]);
+  // the pattern is smoothed with the same weights as the surface, so prints and stitching run straight
+  { const o = Float64Array.from(ruv); for (let r = 0; r < rnode.length; r++) { let x = 0, y = 0, ok = true; for (const [j, w] of W[rnode[r]]) { let q = -1, d = 12; for (const k of at0[j]) if (pan[k] === rpan[r]) { const e = (uv[2 * k] - o[2 * r]) ** 2 + (uv[2 * k + 1] - o[2 * r + 1]) ** 2; if (e < d) { d = e; q = k; } } if (q < 0) { ok = false; break; } x += w * uv[2 * q]; y += w * uv[2 * q + 1]; } if (ok) { ruv[2 * r] = x; ruv[2 * r + 1] = y; } } }
   // open edges get the thickness of a folded hem
   const own = new Map; for (let i = 0; i < nr; i++) { let o = own.get(sv[i]); if (!o) own.set(sv[i], o = new Set); o.add(node[i]); }
   const joined = new Uint8Array(N); for (let i = 0; i < nn; i++) joined[i] = own.get(src[i]).size > 1 ? 1 : 0; for (const q of E.values()) joined[q.id] = joined[q.a] && joined[q.b] ? 1 : 0;
@@ -90,7 +92,7 @@ const UH = { value: .3 };                             // how far out this frame'
 function fabric(o, T) {
   const [SW, SH] = o.puff ? [64, 64] : SHEET[o.sheet || 'shirt'].size;
   const m = new THREE.MeshPhysicalMaterial({ color: o.color, roughness: o.rough, sheen: o.sheen, sheenRoughness: .55, sheenColor: new THREE.Color(o.sheenColor), side: THREE.DoubleSide, specularIntensity: o.puff ? .9 : .35 });
-  if (o.puff) m.defines.PUFF = 1; if (o.shirt) m.defines.SHIRT = 1; if (o.pants) m.defines.PANTS = 1; if (o.pleat) m.defines.PLEAT = 1; if (o.jean) m.defines.JEAN = 1; if (o.knit) m.defines.KNIT = 1; if (o.mel) m.defines.MEL = 1; if (o.shell) m.defines.SHELL = 1; m.customProgramCacheKey = () => o.color + o.weave + (o.sheet || '') + (o.shell || '');
+  if (o.puff) m.defines.PUFF = 1; if (o.shirt) m.defines.SHIRT = 1; if (o.patch) m.defines.PATCH = 1; if (o.print) m.defines.PRINT = 1; if (o.motif) m.defines.MOTIF = 1; if (o.wash) m.defines.WASH = 1; if (o.pants) m.defines.PANTS = 1; if (o.pleat) m.defines.PLEAT = 1; if (o.jean) m.defines.JEAN = 1; for (const k of ['panel', 'gurkha', 'cord', 'flare', 'turn', 'plainband', 'sand']) if (o[k]) m.defines[k.toUpperCase()] = 1; if (o.knit) m.defines.KNIT = 1; if (o.mel) m.defines.MEL = 1; if (o.shell) m.defines.SHELL = 1; m.customProgramCacheKey = () => o.color + o.weave + (o.sheet || '') + (o.shell || '') + (o.patch || '') + (o.panel || '');
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { tA: { value: T.a }, tN: { value: T.n }, tM: { value: T.m }, tC: { value: T.c }, tD: { value: T.d || T.m }, tS: { value: T.s || T.m }, uH: UH });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCm;varying float vY;\n#ifdef SHIRT\nattribute vec2 duv;attribute float tk,hd;varying vec2 vD;varying float vT,vH;\n#endif\n#ifdef KNIT\nattribute vec3 kn;varying vec3 vK;\n#endif\n#ifdef PUFF\nattribute vec4 qt;varying vec4 vQ;\n#endif\nuniform float uH;\n#ifdef PANTS\nattribute vec3 pl;varying vec3 vF;varying vec2 vL;varying float vX;\n#endif')
@@ -117,6 +119,20 @@ vec3 ribs(){float hem=vK.y<1.5&&vK.z<1.5?step(64.5,vCm.y):vK.y<2.5?step(52.,vCm.
 #endif
 #ifdef SHIRT
 varying vec2 vD;varying float vT,vH;
+#ifdef PRINT
+// woven pattern: big diamonds sit on the chest, in the middle of the back and down each arm
+vec2 pr(vec2 c){
+#ifdef MOTIF
+c-=vec2(vD.x<.389&&vD.y>.17?15.2:0.,19.6);
+#endif
+return vec2(c.x,-c.y)/vec2(${(o.print || [1, 1]).map(x => x.toFixed(2)).join(',')});}
+#endif
+#ifdef PATCH
+// embroidered pocket: thread colours in the top half of the picture, thread and height in the bottom half
+vec2 pq(){return vec2((vD.x*${(SW / 25).toFixed(3)}-3.32-${PATCH[0].toFixed(3)})/${PATCH[2].toFixed(3)},((1.-vD.y)*${(SH / 25).toFixed(3)}-1.32-${PATCH[1].toFixed(3)})/${PATCH[3].toFixed(3)});}
+float on(vec2 q){return step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);}
+vec3 thr(vec2 q){return texture2D(tS,vec2(q.x,.5-clamp(q.y,.003,.997)*.5)).rgb*on(q);}
+#endif
 #endif
 #ifdef PANTS
 varying vec3 vF;varying vec2 vL;varying float vX;
@@ -136,7 +152,11 @@ vec2 tailor(vec3 f){jS=vec4(0.);float h=0.,k=0.,c=f.x,t=f.y,x=vCm.x,a=abs(x),F=s
  k+=.9*ln(t-3.9,.11);h+=.7*smoothstep(4.05,3.8,t);st(t-.38,c,step(t,3.9));st(t-3.55,c,step(t,3.9));st(t-4.15,c,step(3.9,t)*(fr?step(4.2,c)*step(12.6,a):1.));
  // side seam, inseam
  k+=.8*ln(a,.10)*step(3.9,t);h+=.35*smoothstep(.55,.0,a)*step(3.9,t);jS.w=max(jS.w,.8*exp(-a*a*4.)*step(3.9,t));
+ #ifdef PANEL
+ if(fr)st(a-.24,t,step(3.9,t));
+ #else
  if(!fr)st(a-.22,t,step(3.9,t)*step(t,17.));tack(vec2(a-.3,t-17.),.34,.07);
+ #endif
  float in_=step(31.,t);k+=.85*ln(c,.12)*in_;h+=.4*smoothstep(1.,.75,c)*in_*F;if(fr)two(c,t,in_);jS.w=max(jS.w,exp(-(c-.5)*(c-.5)*1.6)*in_);
  // hem
  st(t-100.15,c,1.);k+=.6*ln(t-99.95,.10);h+=.45*smoothstep(99.9,100.1,t);jS.w=max(jS.w,(.6+.6*sin(c*4.1+sin(c*1.3)*2.))*smoothstep(99.6,101.3,t));
@@ -162,6 +182,12 @@ vec2 tailor(vec3 f){jS=vec4(0.);float h=0.,k=0.,c=f.x,t=f.y,x=vCm.x,a=abs(x),F=s
   float cx=abs(c-11.1),w=7.15-.045*(t-11.6),lo=26.2-.36*cx-(cx>5.8?0.:0.),d=max(max(cx-w,11.6-t),(t-lo)*.94);
   k+=.95*ln(d,.13);h+=.85*smoothstep(.06,-.10,d);k+=.22*smoothstep(1.0,0.,d)*step(0.,d);if(d<0.){float top=step(-d,1.7)*step(11.6-t,0.)*step(abs((11.6-t)-d),.001);st(d+.22,c+t,1.);st(d+.84,c+t+.1,step(11.6+.5,t));st(t-13.1,c,step(cx,w-.1));}
   tack(vec2(cx-w+.5,t-11.85),.34,.075);loops=min(abs(c),abs(c-15.8));}
+ #ifdef PANEL
+ {float pw=fr?6.2-1.5*smoothstep(78.,99.,t):5.4,e=a-pw,on=step(fr?11.3:6.6,t)*step(t,99.9);k+=.85*ln(e,.12)*on;h+=.30*smoothstep(-.05,.25,e)*smoothstep(1.4,.8,e)*on;jS.w=max(jS.w,(.35+.55*texture2D(tM,vec2(.3,t*.09)).r)*exp(-(abs(e)-.20)*(abs(e)-.20)*22.)*on);
+  float row=floor((t-11.3)/6.15+.12),d=t-11.3-row*6.15,in2=step(-.2,row)*step(row,13.5)*step(e,0.);k+=.95*ln(d,.13)*in2;h+=.55*smoothstep(-.05,.10,d)*smoothstep(1.35,1.0,d)*in2;
+  float tk=texture2D(tM,vec2(x*.115+row*.37,row*.19+.1)).r;jS.w=max(jS.w,(.55+.95*smoothstep(.35,.75,tk))*smoothstep(0.,.12,d)*smoothstep(1.25,.75,d)*in2*.95);
+  if(!fr){float s1=(c-11.1)/6.6,yw=18.6+1.05*cos(6.2832*s1)*(1.-.6*s1*s1);float ip=step(abs(s1),1.02);st(t-yw,c*1.1,ip);st(t-yw-.92,c*1.1+.2,ip);h+=.2*smoothstep(.5,.0,abs(t-yw-.46))*ip;}}
+ #endif
  // belt loops
  {float l=smoothstep(.64,.52,loops)*step(.12,t)*step(t,5.35);h=mix(h,h+1.1,l);k=mix(k,.75*ln(loops-.60,.10),step(loops,.68)*step(t,5.4)*step(.1,t));if(loops<.6&&t<5.35){jS.x=0.;jS.z*=1.;jS.w=.45;st(loops-.36,t,1.);tack(vec2(loops,t-.32),.5,.085);tack(vec2(loops,t-5.05),.5,.085);}}
  // plain leather patch, wearer's right
@@ -170,10 +196,59 @@ vec2 tailor(vec3 f){jS=vec4(0.);float h=0.,k=0.,c=f.x,t=f.y,x=vCm.x,a=abs(x),F=s
 // where the dye has worn away: 0 dark .. 1 pale
 float worn(vec3 f){float c=f.x,t=f.y,a=abs(vCm.x),W=c+a,u=a/max(W,1.),n=texture2D(tM,vCm/vec2(19.,27.)).r-.5,n2=texture2D(tM,vCm.yx/vec2(41.,33.)+.37).r-.5,v=.17;
  if(f.z>0.){float m=smoothstep(.02,.48,u)*smoothstep(1.02,.52,u);v+=m*(.25*smoothstep(6.,38.,t)*smoothstep(80.,50.,t)+.13*exp(-pow((t-54.)/10.,2.))+.10*exp(-pow((t-33.)/9.,2.)));
-  float wk=0.;for(int i=0;i<4;i++){float j=float(i),y=t-(12.2+j*3.1)-(c-9.)*(-.16-.05*j)-.5*sin(c*.45+j*2.);wk+=exp(-y*y*2.1)*(.9-.14*j);}v+=.10*wk*1.25*smoothstep(1.5,5.,c)*smoothstep(1.5,7.5,a);v+=.07*exp(-pow((t-80.)/11.,2.))*m;}
+  float wk=0.;for(int i=0;i<4;i++){float j=float(i),y=t-(12.2+j*3.1)-(c-9.)*(-.16-.05*j)-.5*sin(c*.45+j*2.);wk+=exp(-y*y*2.1)*(.9-.14*j);}
+ #ifdef PANEL
+ wk*=.35;
+ #endif
+ v+=.10*wk*1.25*smoothstep(1.5,5.,c)*smoothstep(1.5,7.5,a);v+=.07*exp(-pow((t-80.)/11.,2.))*m;}
  else{float m=smoothstep(.10,.40,u)*smoothstep(1.,.66,u);v+=m*(.36*exp(-pow((t-32.)/10.,2.))+.18*exp(-pow((t-18.)/7.,2.))+.17*exp(-pow((t-58.)/9.,2.))+.13*exp(-pow((t-76.)/10.,2.)));
   for(int i=0;i<3;i++){float j=float(i),y=t-(51.+j*4.4)-1.4*sin(c*.32+j*1.7);v+=.09*exp(-y*y*1.3)*m;}}
- v+=n*.07+n2*.07;v*=smoothstep(102.5,96.,t)*.12+.88;return v;}
+ v+=n*.07+n2*.07;v*=smoothstep(102.5,96.,t)*.12+.88;
+ #ifdef PANEL
+ v=.06+max(v-.19,-.03)*1.15*smoothstep(4.6,9.,a);
+ #endif
+ return v;}
+#elif defined(GURKHA)
+vec2 tailor(vec3 f){float h=0.,k=0.;float c=f.x,t=f.y,x=vCm.x,a=abs(x);bool fr=abs(vX)>3.?x*vX<0.:f.z>0.,wl=fr?x<0.:x>0.;
+ float e=fr?(wl?6.15:6.4)-1.0*pow(min(c/21.,1.),1.6):5.2,un=step(e,t);
+ k+=.95*ln(t-e,.11);h+=.8*smoothstep(e+.10,e-.12,t);k+=.28*smoothstep(e+.7,e,t)*un;h-=.32*sew(t-e+.30,c);k+=.6*ln(a,.10)*un;
+ // the front wraps over and narrows into a strap that runs through the buckle
+ {float up=fr?1.9*smoothstep(7.5,.5,a):1.9,lo=fr?mix(e+.4,4.3,smoothstep(7.,.5,a)):4.3,d=max(up-t,t-lo);if(!fr)d=max(d,a-9.8+.35*abs(t-3.1));float on=fr?smoothstep(7.5,6.,a)*step(t,e):1.;
+  h+=1.3*smoothstep(.07,-.12,d)*on;k=max(k,.85*ln(d,.12)*on);k+=.38*smoothstep(.55,0.,d)*step(0.,d)*on;h-=.32*sew(d+.24,a)*on;if(!fr)k+=.35*smoothstep(1.3,.0,abs(a-3.6)-1.2)*step(abs(a-3.6),2.)*step(d,0.);}
+ if(fr){
+  float fd=1.;
+  if(!wl){float q=abs(c-9.9);fd=max(max(q-(3.95-.13*(t-6.)),t-9.9),(q+(t-9.9)*1.15-2.5)*.66);}
+  float out_=un*step(0.,fd);
+  k+=out_*(1.*ln(vL.x+.12,.22)*(1.-smoothstep(9.,24.,t))+1.*ln(vL.y+.12,.22)*(1.-smoothstep(8.,20.,t))+.45*exp(-max(vL.x+.1,0.)*1.6)*step(-.1,vL.x)*(1.-smoothstep(7.,18.,t))+.4*exp(-max(vL.y+.1,0.)*1.6)*step(-.1,vL.y)*(1.-smoothstep(7.,16.,t)));
+  k+=.9*ln(c,.10)*un*step(t,26.);h+=.4*smoothstep(.0,.10,c)*smoothstep(3.6,3.3,c)*un*step(t,20.)*(wl?1.:0.);
+  if(!wl){h+=1.3*smoothstep(.06,-.12,fd)*un;k=max(k,.85*ln(fd,.11)*un);k+=.45*smoothstep(.6,0.,fd)*step(0.,fd)*un;h-=.32*sew(fd+.26,c+t)*un;
+   vec2 q=vec2(c-9.9,t-8.05);float l=length(q),m=smoothstep(.80,.74,l);h+=m*(1.3-.7*smoothstep(.50,.42,l));k=mix(k,.38+.5*ln(l-.46,.09),m);k+=.45*smoothstep(1.0,.78,l)*step(.78,l);q=abs(q);k=max(k,smoothstep(.11,.07,length(q-.15)));}
+  float p=c-(18.4+(t-5.4)*.40);if(t<22.){k+=.95*ln(p,.12)*un;h+=.5*smoothstep(.5,-.1,p)*step(-1.4,p)*un;h-=.32*sew(p+.6,t)*un;}}
+ else{k+=.85*ln(c,.10)*un*step(t,30.);k+=.65*ln(c-11.2,.09)*un*step(t,10.3);
+  vec2 q=abs(vec2(c-11.2,t-10.95))-vec2(6.3,.62);float d=max(q.x,q.y);h+=.8*smoothstep(.06,-.10,d);k+=.95*ln(d,.11);k+=.35*smoothstep(.5,0.,t-11.57)*step(11.57,t)*step(q.x,0.);k+=.5*ln(t-10.38,.10)*step(q.x,0.);}
+ k+=.5*ln(t-98.3,.10);h-=.3*sew(t-98.3,c);return vec2(h,min(k,1.));}
+#elif defined(SAND)
+float fB=0.;
+float btn(vec2 q,float R){float l=length(q);fB=max(fB,smoothstep(R,R-.05,l));q=abs(q);return smoothstep(R,R-.05,l)*(1.4-.6*smoothstep(R*.62,R*.5,l))-1.2*smoothstep(.10,.06,length(q-.13*R/.7));}
+vec2 tailor(vec3 f){fB=0.;float h=0.,k=0.;float c=f.x,t=f.y,x=vCm.x,a=abs(x),un=step(3.9,t);bool fr=abs(vX)>3.?x*vX<0.:f.z>0.,wl=fr?x<0.:x>0.;
+ k+=.9*ln(t-3.9,.10);h+=.6*smoothstep(4.05,3.75,t);k+=.20*smoothstep(4.6,3.9,t)*un;k+=.85*ln(a,.10)*un;h+=.35*smoothstep(.5,0.,a)*un;k+=.5*ln(c,.10)*step(31.,t);
+ float el=fr?smoothstep(3.1,2.7,a):1.,L=fr?min(abs(c-10.),abs(c-17.)):min(abs(c-8.2),abs(a-1.2));
+ h-=.30*sew(t-3.3,c)*step(t,3.9);h-=.30*sew(t-.55,c);h-=.25*sew(t-4.25,c)*(1.-el);
+ {float w=c*5.4+1.3*sin(c*1.7)+.7*sin(t*1.9+c*2.3),g=el*(step(t,3.9)+.55*un*exp(-(t-3.9)*.42));h+=.75*sin(w)*g;k+=.20*smoothstep(-.2,-1.,sin(w))*g;}   // elastic
+ if(fr){
+  k+=un*(.95*ln(vL.x+.10,.18)*(1.-smoothstep(8.,24.,t))+.95*ln(vL.y+.10,.18)*(1.-smoothstep(7.,20.,t))+.40*exp(-max(vL.x+.1,0.)*1.7)*step(-.1,vL.x)*(1.-smoothstep(6.,17.,t))+.36*exp(-max(vL.y+.1,0.)*1.7)*step(-.1,vL.y)*(1.-smoothstep(6.,15.,t)));
+  float fly=step(t,19.5);k+=.95*ln(c,.10)*un*step(t,31.);k+=.35*smoothstep(.55,0.,c)*(wl?0.:1.)*fly;float e=t<14.5?3.6:3.6*sqrt(max(0.,1.-pow((t-14.5)/4.6,2.)));if(wl){e+=.12*(t-4.)*smoothstep(18.8,14.,t);h-=.32*sew(c-e,t)*un*step(t,19.1);k+=.5*ln(t-18.4,.10)*step(c,1.);}
+  float p=a-6.*(20.4-t)/16.5,on=un*step(t,20.4);k+=.95*ln(p,.12)*on;k+=.45*smoothstep(-1.1,0.,p)*step(p,0.)*on;h+=.9*smoothstep(-.06,.10,p)*on*smoothstep(20.6,18.,t);h-=.32*(sew(p-.35,t)+sew(p-.95,t))*on;
+  if(t<3.9){k+=.85*ln(c-.1,.09);h+=.5*step(c,.1);}
+  if(!wl&&t<4.05){float d=max(abs(t-2.05)-1.0,(c-15.4)+max(0.,abs(t-2.05)-.05)*1.0);h+=1.2*smoothstep(.06,-.10,d)*step(.1,c);k=max(k*step(0.,d),.95*ln(d,.11));k+=.38*smoothstep(.45,0.,d)*step(0.,d);
+   if(d<0.)h-=.30*(sew(d+.24,c)+sew(abs(t-2.05)-.36,c)*step(c,13.));
+   h+=btn(vec2(c-13.7,t-2.05),.62);k+=.5*ln(length(vec2(c-13.7,t-2.05))-.66,.08);if(c>16.5){h+=btn(vec2(c-18.4,t-2.05),.62);k+=.5*ln(length(vec2(c-18.4,t-2.05))-.66,.08);}
+   float kp=abs(c-12.1),q=smoothstep(.42,.32,kp)*smoothstep(1.75,1.65,abs(t-2.05));h=mix(h,1.9,q);k=mix(k,.7*max(ln(kp-.38,.09),ln(abs(t-2.05)-1.7,.09)),step(kp,.46)*step(abs(t-2.05),1.8));}
+ }else{
+  k+=.8*ln(c,.10)*un*step(t,31.);h+=.3*smoothstep(.5,0.,c)*un;
+  float y=t-11.2-.10*(c-14.);vec2 q=abs(vec2(c-14.,y))-vec2(6.1,.62);float d=max(q.x,q.y);h+=.8*smoothstep(.06,-.10,d);k+=.75*ln(d,.10);k+=(.95*ln(y+.02,.13)+.35*smoothstep(.45,0.,y)*step(0.,y))*step(q.x,-.1);k+=.3*smoothstep(.45,0.,d)*step(0.,y)*step(0.,d);h-=.25*sew(d-.22,c+t)*step(0.,d);}
+ float l=smoothstep(.62,.50,L)*step(.10,t)*step(t,5.7);h=mix(h,h+1.4,l);if(L<.85&&t<5.85&&t>.05){k=mix(k,.8*max(ln(L-.58,.10),ln(t-5.75,.10)),step(L,.66));fB*=step(.62,L);h-=.25*sew(L-.36,t);h-=.5*step(L,.5)*max(ln(t-.42,.08),ln(t-5.4,.08));}
+ k+=.45*ln(t-98.,.10);h-=.3*sew(t-98.,c);return vec2(h,min(k,1.));}
 #elif defined(PLEAT)
 float fold(float d,float w){return d<0.?smoothstep(-.10,0.,d):1.-smoothstep(0.,w,d);}   // sharp on one side, soft on the other
 vec2 tailor(vec3 f){float h=0.,k=0.;float c=f.x,t=f.y;
@@ -187,6 +262,28 @@ vec2 tailor(vec3 f){float h=0.,k=0.;float c=f.x,t=f.y;
  else{k+=.8*ln(c,.09)*step(3.9,t)*step(t,24.);if(t<3.9){h+=.55*sin(c*6.3+sin(t*1.7+c))*smoothstep(3.,5.,c);}
   if(abs(t-11.)<.6&&c>5.&&c<17.5)k+=.9*(ln(t-10.5,.09)+ln(t-11.5,.09)+ln(t-11.0,.08));float s=max(strap(c,t,3.4),strap(c,t,16.5));h+=1.1*s;}
  k+=.5*ln(t-98.3,.10);h-=.3*sew(t-98.3,c);return vec2(h,min(k,1.));}
+#elif defined(FLARE)
+float fB=0.;                                                          // horn button
+float btn(vec2 q,float R){float l=length(q);fB=max(fB,smoothstep(R,R-.05,l));q=abs(q);return smoothstep(R,R-.05,l)*(1.4-.6*smoothstep(R*.62,R*.5,l))-1.2*smoothstep(.10,.06,length(q-.13*R/.7));}
+vec2 tailor(vec3 f){fB=0.;float h=0.,k=0.;float c=f.x,t=f.y,x=vCm.x,a=abs(x),un=step(3.9,t);bool fr=abs(vX)>3.?x*vX<0.:f.z>0.,wl=fr?x<0.:x>0.;
+ k+=ln(t-3.9,.11);h+=.7*smoothstep(4.05,3.75,t);k+=.24*smoothstep(4.6,3.9,t)*un;h-=.25*sew(t-4.02,c)*un;
+ k+=.8*ln(a,.10)*un;h+=.35*smoothstep(.5,0.,a)*un;k+=.5*ln(c,.10)*step(31.,t);
+ float u=a/max(a+c,1.),cr=(u-(fr?.5:.5))*(a+c);h+=.55*exp(-abs(cr)*2.6)*smoothstep(fr?14.:30.,fr?26.:44.,t)*(1.-smoothstep(96.,101.,t));k-=.05*exp(-cr*cr*30.)*smoothstep(26.,44.,t);
+ float L=fr?min(abs(c-9.6),abs(a-1.6)):min(abs(c-3.3),abs(a-3.5));
+ if(fr){
+  float fly=step(t,19.5);k+=.95*ln(c,.10)*un*step(t,31.);k+=.35*smoothstep(.55,0.,c)*(wl?0.:1.)*un*fly;float e=t<14.5?3.4:3.4*sqrt(max(0.,1.-pow((t-14.5)/4.6,2.)));if(wl)h-=.32*sew(c-e,t)*un*step(t,19.1);
+  float p=a-5.4*(19.6-t)/15.7,on=un*step(t,19.6);k+=.95*ln(p,.12)*on;k+=.5*smoothstep(-1.1,0.,p)*step(p,0.)*on;h+=.9*smoothstep(-.06,.10,p)*on*smoothstep(19.8,17.,t);h+=.4*smoothstep(.40,.34,abs(p))*smoothstep(.13,.07,min(abs(t-4.9),abs(t-19.4)))*sin(p*22.);
+  #ifdef PLAINBAND
+  if(t<3.9){k+=.8*ln(c-.12,.09);h+=.5*step(wl?-1.:.12,wl?1.:-c);}
+  #else
+  if(!wl){float d=max(c-7.3+.9*max(0.,abs(t-2.)-.55),t-3.95);if(t<4.05){h+=1.1*smoothstep(.06,-.10,d);k=max(k*step(0.,d),.95*ln(d,.11));k+=.4*smoothstep(.45,0.,d)*step(0.,d);h+=.5*smoothstep(.11,.05,abs(t-2.))*step(c,4.9)*step(3.0,c);h+=btn(vec2(c-6.0,t-2.),.72);k+=.5*ln(length(vec2(c-6.0,t-2.))-.74,.08);}}
+  #endif
+ }else{
+  k+=.9*ln(c,.10)*un*step(t,31.);k+=.7*ln(c-11.,.085)*un*step(t,10.6);
+  float ar=.022*(c-11.)*(c-11.)*.6,y=t-11.1-ar;vec2 q=abs(vec2(c-11.,y))-vec2(6.4,.66);float d=max(q.x,q.y);h+=.8*smoothstep(.06,-.10,d);k+=.9*ln(d,.10);k+=(.95*ln(y+.02,.13)+.35*smoothstep(.45,0.,y)*step(0.,y))*step(q.x,-.1);k+=.3*smoothstep(.45,0.,d)*step(0.,y)*step(0.,d);
+  if(d>0.){h+=btn(vec2(c-11.,t-12.75),.78);k+=.55*ln(length(vec2(c-11.,t-12.75))-.82,.10);k+=.6*ln(c-11.,.10)*step(13.5,t)*step(t,14.5);}}
+ float l=smoothstep(.60,.48,L)*step(.10,t)*step(t,5.0);h=mix(h,h+1.2,l);if(L<.8&&t<5.15&&t>.05){k=mix(k,.8*max(ln(L-.56,.10),ln(t-5.05,.10)),step(L,.64));fB*=step(.6,L);h-=.25*sew(L-.34,t);h-=.5*step(L,.5)*max(ln(t-.42,.08),ln(t-4.7,.08));}
+ k+=.38*ln(t-98.0,.10);h-=.3*sew(t-98.0,c);return vec2(h,min(k,1.));}
 #else
 vec2 tailor(vec3 f){float h=0.,k=0.;float c=f.x,t=f.y;                     // height, dark
  k+=ln(t-3.9,.10);h+=.5*smoothstep(4.05,3.75,t);h-=.5*sew(t-3.55,c);h-=.5*sew(t-.45,c);
@@ -210,7 +307,15 @@ dd.g=tailor(vF).y*.75;
 dd.g=dd.g*.95;
 #endif
 #endif
-float wv=texture2D(tA,vCm/${o.weave}).r*2.,mc=texture2D(tM,vCm/28.).r-.5;
+#ifdef CORD
+float cu=step(vD.y,.1600),rv=step(.7440,vD.x)*step(vD.y,.2835)*(1.-cu);vec2 cq=mix(vCm,vCm.yx,cu);
+float wv=mix(texture2D(tA,cq/${o.weave}).r*2.,1.04,rv*.85),mc=
+#elif defined(TURN)
+vec2 cq=vF.y<3.9?vCm.yx:vCm;float wv=texture2D(tA,cq/${o.weave}).r*2.,mc=
+#else
+float wv=texture2D(tA,vCm/${o.weave}).r*2.,mc=
+#endif
+texture2D(tM,vCm/28.).r-.5;
 #ifdef KNIT
 float fk=flatKnit();
 #ifdef MEL
@@ -224,11 +329,33 @@ float fk=flatKnit();
 #ifdef SHELL
 if(fk>.5||texture2D(tA,vCm/9.7+vec2(.37,.11)*floor(uH*7.)).g<.30+.62*uH)discard;wv=1.12;
 #endif
-diffuseColor.rgb*=mix(1.,wv,${o.tone})*(1.+mc*${o.slub})*(1.-.72*dd.g);
+diffuseColor.rgb*=mix(1.,wv,${o.tone})*(1.+mc*${o.slub})*(1.-${o.seam || '.72'}*dd.g);
+#if defined(FLARE)||defined(SAND)
+diffuseColor.rgb=mix(diffuseColor.rgb,${lin(o.button || '#888888')}*(1.-.5*dd.g),fB);
+#endif
 #ifdef JEAN
 {vec4 w=jS;float y=texture2D(tA,vCm/5.12).r,g=texture2D(tA,vCm/vec2(17.3,23.9)+.31).g-.5,f=clamp(worn(vF)+w.w*(1.-.8*w.x)*(.12+.42*(texture2D(tA,vCm/vec2(2.9,3.7)).g-.5)),0.,1.);float v=clamp(f+(y-.5)*.62+g*.02,0.,1.);
- vec3 j=mix(mix(${lin('#0b1a38')},${lin('#22497a')},smoothstep(0.,.40,v)),${lin('#9ab6cf')},.92*pow(smoothstep(.16,1.06,v),1.55));
- j=mix(j,${lin('#cf8d25')}*(.72+.5*texture2D(tA,vCm/1.3).r),w.x);j=mix(j,${lin('#7c3d20')}*(.82+.5*texture2D(tM,vCm/9.).r),w.y);j=mix(j,vec3(.012),w.z);diffuseColor.rgb=j*(1.-.72*dd.g*(1.-w.x));}
+ #ifdef PANEL
+ vec3 dk=${lin('#0c111b')},md=${lin('#232c3b')},pl_=${lin('#a3a6a9')},th_=${lin('#a08d62')},le=${lin('#735334')},me=vec3(.30,.30,.31);
+ #else
+ vec3 dk=${lin('#0b1a38')},md=${lin('#22497a')},pl_=${lin('#9ab6cf')},th_=${lin('#cf8d25')},le=${lin('#7c3d20')},me=vec3(.012);
+ #endif
+ vec3 j=mix(mix(dk,md,smoothstep(0.,.40,v)),pl_,.92*pow(smoothstep(.16,1.06,v),1.55));
+ j=mix(j,th_*(.72+.5*texture2D(tA,vCm/1.3).r),w.x);j=mix(j,le*(.82+.5*texture2D(tM,vCm/9.).r),w.y);j=mix(j,me,w.z);diffuseColor.rgb=j*(1.-.72*dd.g*(1.-w.x));}
+#endif
+#ifdef WASH
+{float y=texture2D(tA,vCm/5.12).r-.5,a=texture2D(tA,vCm/vec2(9.3,41.9)+.31).r-.5,c=texture2D(tA,vCm/vec2(2.3,2.9)).g-.5,e=smoothstep(.03,.14,abs(dd.r-.5)),v=clamp(.37+y*.95+a*.34+mc*.30+e*(.24+.9*c)-.16*dd.g,0.,1.);
+ vec3 j=mix(mix(${lin('#0f203c')},${lin('#2c5079')},smoothstep(0.,.42,v)),${lin('#a5bccd')},.95*pow(smoothstep(.22,1.06,v),1.5));diffuseColor.rgb=mix(j*(1.-.55*dd.g),${lin('#a8743f')},smoothstep(.25,.7,dd.b));}
+#endif
+#ifdef PRINT
+diffuseColor.rgb*=texture2D(tS,pr(vCm)).rgb;
+#endif
+#ifdef PATCH
+{vec2 fl=vCm/vec2(9.5,3.1);float f1=smoothstep(.70,.86,texture2D(tM,fl).r)+.8*smoothstep(.72,.88,texture2D(tM,fl.yx*1.31+.37).r);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.70,.56,.40),clamp(f1,0.,1.)*.75);
+ vec2 q=pq();vec3 t=thr(q);diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(tS,vec2(q.x,1.-clamp(q.y,.003,.997)*.5)).rgb,t.r);}
+#endif
+#ifdef CORD
+diffuseColor.rgb*=1.+.16*rv;diffuseColor.rgb=mix(diffuseColor.rgb,${lin('#efe7df')},smoothstep(.25,.7,dd.b));
 #endif
 #ifdef PUFF
 vec4 ql=quilting();diffuseColor.rgb*=(1.-ql.x)*(1.+(texture2D(tN,vec2(vQ.x/36.,vQ.y/4.)).b-.5)*.9);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.0075)*(1.+2.4*ql.w),ql.z);
@@ -242,7 +369,13 @@ roughnessFactor=mix(mix(roughnessFactor,.55,jS.y),.30,jS.z);
 #endif`).replace('#include <normal_fragment_maps>', `
 {vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(vCm),s1=dFdy(vCm);
 vec3 N=normal,a=cross(q1,N),b=cross(N,q0);vec3 Tt=a*s0.x+b*s1.x,Bt=a*s0.y+b*s1.y;float dt=max(dot(Tt,Tt),dot(Bt,Bt)),k=dt==0.?0.:inversesqrt(dt);Tt*=k;Bt*=k;
+#ifdef CORD
+vec2 g=(texture2D(tN,cq/${o.weave}).xy*2.-1.)*${o.bump}*(1.-.88*rv);g=mix(g,g.yx,cu);
+#elif defined(TURN)
+vec2 g=(texture2D(tN,cq/${o.weave}).xy*2.-1.)*${o.bump};if(vF.y<3.9)g=g.yx;
+#else
 vec2 g=(texture2D(tN,vCm/${o.weave}).xy*2.-1.)*${o.bump};
+#endif
 #ifdef JEAN
 g*=1.-max(jS.y*.8,jS.z);
 #endif
@@ -260,6 +393,12 @@ float e=.12;vec2 c0=vCm/${o.crease};float h=texture2D(tC,c0).r;g-=vec2(texture2D
 #if defined(SHIRT)&&!defined(PUFF)
 {vec2 px=vec2(1.6/${SW}.,1.6/${SH}.);float r=texture2D(tD,vD).r;vec2 gd=vec2(texture2D(tD,vD+vec2(px.x,0.)).r-texture2D(tD,vD-vec2(px.x,0.)).r,-(texture2D(tD,vD+vec2(0.,px.y)).r-texture2D(tD,vD-vec2(0.,px.y)).r));g-=gd*${o.relief || '1.5'};}
 #endif
+#ifdef MOTIF
+{vec2 e=vec2(.07,0.);vec3 w=vec3(-.5,.9,-.4);g-=vec2(dot(texture2D(tS,pr(vCm+e)).rgb-texture2D(tS,pr(vCm-e)).rgb,w),dot(texture2D(tS,pr(vCm+e.yx)).rgb-texture2D(tS,pr(vCm-e.yx)).rgb,w))*-.7;}
+#endif
+#ifdef PATCH
+{vec2 q=pq(),e=vec2(1./900.,1./1000.);float m=thr(q).r;g*=1.-.8*m;g-=vec2(thr(q+vec2(e.x,0.)).g-thr(q-vec2(e.x,0.)).g,thr(q+vec2(0.,e.y)).g-thr(q-vec2(0.,e.y)).g)*vec2(1.,-1.)*3.6;}
+#endif
 #ifdef PANTS
 {float h0=tailor(vF).x*.05;vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);vec3 r1=cross(dy,N),r2=cross(N,dx);float det=dot(dx,r1);vec3 gg=sign(det)*(dFdx(h0)*r1+dFdy(h0)*r2)*${o.pleat ? '.020' : '.012'};N=normalize(abs(det)*N-gg);}
 #endif
@@ -274,10 +413,17 @@ const lin = h => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(5)},
 const TOPS = {
   linen: { name: 'Green linen shirt', note: 'Breathable, chest pocket', short: 'Green linen', file: 'shirt', disc: '#303a27', thread: '#5a6b48', cloth: { color: '#3a4430', rough: .86, sheen: .35, sheenColor: '#6f7a5e', weave: '3.5', tone: '.55', slub: '.62', bump: '.42', crease: '34.', crumple: '1.5', shirt: 1 }, tex: ['weave_a', 'weave_n'] },
   navy: { name: 'Navy oxford shirt', note: 'Button-down, chest pocket', short: 'Navy oxford', file: 'shirt', disc: '#10141f', thread: '#27314a', cloth: { color: '#1b2231', rough: .8, sheen: .3, sheenColor: '#46526e', weave: '3.2', tone: '.5', slub: '.16', bump: '.34', crease: '40.', crumple: '.75', shirt: 1 }, tex: ['ox_a', 'ox_n'] },
+  cream: { name: 'Cream safar shirt', note: 'Linen blend, embroidered pocket', short: 'Cream safar', file: 'shirt', disc: '#e4dccb', thread: '#d3c9b4', cloth: { color: '#d9d0bc', seam: '.36', relief: '1.0', rough: .88, sheen: .22, sheenColor: '#f1ebdf', weave: '3.5', tone: '.42', slub: '.20', bump: '.40', crease: '36.', crumple: '1.2', shirt: 1, patch: 1 }, tex: ['weave_a', 'weave_n'], extra: 'safar' },
+  camel: { name: 'Camel corduroy shirt', note: 'Fine cord, white stitching', short: 'Camel cord', file: 'shirt', disc: '#a27555', thread: '#7f5a40', cloth: { color: '#917059', seam: '.55', relief: '1.2', rough: .93, sheen: .4, sheenColor: '#cfa483', weave: '4.11', tone: '.9', slub: '.16', bump: '.62', crease: '40.', crumple: '.8', shirt: 1, cord: 1 }, tex: ['cord_a', 'cord_n'] },
+  check: { name: 'Green check shirt', note: 'Soft flannel, mustard and black', short: 'Green check', file: 'shirt', disc: '#4c3b30', thread: '#a08258', cloth: { color: '#d3d1c6', seam: '.6', relief: '1.1', rough: .93, sheen: .3, sheenColor: '#8a8250', weave: '4.', tone: '.25', slub: '.10', bump: '.34', crease: '38.', crumple: '.85', shirt: 1, print: [7, 7] }, tex: ['twill_a', 'twill_n'], extra: 'check' },
+  sky: { name: 'Light blue oxford shirt', note: 'Button-down collar, chest pocket', short: 'Blue oxford', file: 'shirt', points: 1, disc: '#eceff2', thread: '#f4f6f8', cloth: { color: '#b1c5e6', seam: '.34', relief: '1.2', rough: .86, sheen: .25, sheenColor: '#e6eefb', weave: '3.2', tone: '.6', slub: '.08', bump: '.34', crease: '40.', crumple: '.8', shirt: 1 }, tex: ['ox_a', 'ox_n'] },
+  denim: { name: 'Blue denim shirt', note: 'Oversized, faded, orange stitching', short: 'Denim shirt', file: 'denim', big: 1, points: 1, disc: '#e9e8e2', thread: '#f2f0ea', cloth: { color: '#fffffd', seam: '.5', relief: '1.5', rough: .88, sheen: .14, sheenColor: '#7f9dbd', weave: '5.12', tone: '0.', slub: '0.', bump: '.42', crease: '40.', crumple: '.85', shirt: 1, sheet: 'denim', wash: 1 }, tex: ['denim_a', 'denim_n'] },
   polo: { name: 'Striped knit polo', note: 'Cream and brown, three buttons', short: 'Striped polo', file: 'polo', disc: '#cfc3a2', thread: '#b5a883', cloth: { color: '#ffffff', rough: .95, sheen: .5, sheenColor: '#b8ab93', weave: '12.', tone: '.9', slub: '.12', bump: '.95', crease: '60.', crumple: '.35', shirt: 1, knit: 1, sheet: 'polo', relief: '2.4' }, tex: ['knit_a', 'knit_n'] },
   brown: { name: 'Brown knit polo sweater', note: 'Fine knit, long sleeves', short: 'Brown sweater', file: 'brown', long: 1, disc: '#3b281e', thread: '#2a1d17', wear: { open: [1, 0], down: [true, true] }, cloth: { color: '#ffffff', rough: .9, sheen: .38, sheenColor: '#7d6350', weave: '6.4', tone: '.85', slub: '.10', bump: '.55', crease: '64.', crumple: '.32', shirt: 1, knit: 1, mel: 1, sheet: 'brown', relief: '1.7' }, tex: ['mel_a', 'mel_n'] },
-  puffer: { name: 'Black puffer jacket', note: 'Light quilted, hood, full zip', short: 'Puffer jacket', file: 'puffer', long: 1, last: 1, zip: 1, disc: '#111', thread: '#111', wear: { open: Array(12).fill(1), down: [true, true] }, cloth: { color: '#141314', rough: .52, sheen: .3, sheenColor: '#6a6668', weave: '3.', tone: '0.', slub: '.05', bump: '0.', crease: '50.', crumple: '0.', shirt: 1, puff: 1 }, tex: ['puff_n', 'puff_n'] } };
-const ART = { linen: 'Linen', navy: 'Oxford', polo: 'Stripes', brown: 'Cocoa', puffer: 'Winter' };      // the big quiet word on the wall
+  tee: { name: 'White t-shirt', note: 'Plain cotton, crew neck', short: 'White tee', file: 'tee', plain: 1, disc: '#eee', thread: '#eee', wear: { open: [], down: [true, true] }, cloth: { color: '#dcdfe4', seam: '.34', relief: '1.3', rough: .92, sheen: .3, sheenColor: '#ffffff', weave: '3.', tone: '.6', slub: '.03', bump: '.32', crease: '46.', crumple: '.55', shirt: 1, sheet: 'tee' }, tex: ['jersey_a', 'jersey_n'] },
+  puffer: { name: 'Black puffer jacket', note: 'Light quilted, hood, full zip', short: 'Puffer jacket', file: 'puffer', long: 1, last: 1, zip: 1, disc: '#111', thread: '#111', wear: { open: Array(12).fill(1), down: [true, true] }, cloth: { color: '#141314', rough: .52, sheen: .3, sheenColor: '#6a6668', weave: '3.', tone: '0.', slub: '.05', bump: '0.', crease: '50.', crumple: '0.', shirt: 1, puff: 1 }, tex: ['puff_n', 'puff_n'] },
+  jacket: { name: 'Patterned woven jacket', note: 'Cropped, red and blue diamonds', short: 'Woven jacket', file: 'jacket', last: 1, disc: '#e6d9bd', thread: '#cdbb98', wear: { open: Array(6).fill(1), down: [true, true] }, cloth: { color: '#e9eef0', seam: '.55', relief: '1.9', rough: .92, sheen: .28, sheenColor: '#efe2c8', weave: '7.4', tone: '1.', slub: '.10', bump: '.62', crease: '56.', crumple: '.4', shirt: 1, sheet: 'jacket', print: [37.1, 44.3], motif: 1 }, tex: ['basket_a', 'basket_n'], extra: 'kilim' } };
+const ART = { tee: 'Cotton', check: 'Flannel', sky: 'Morning', denim: 'Indigo', jacket: 'Kilim', cream: 'Safar', camel: 'Camel', linen: 'Linen', navy: 'Oxford', polo: 'Stripes', brown: 'Cocoa', puffer: 'Winter' };      // the big quiet word on the wall
 // quilting: for a point of a pattern piece, where it is in its down channel (whole numbers are stitch lines), how far from a panel seam and from the zip
 function quilt(p, u, v, L) {
   const a = Math.abs(u), C = 6.05, side = 1e3;
@@ -290,28 +436,67 @@ function quilt(p, u, v, L) {
 const loft = ([, row, seam, zip]) => { const f = Math.abs(row - Math.round(row)) * 6, e = (d, w) => { const t = Math.min(1, Math.max(0, d) / w); return 1 - (1 - t) ** 2.4; }; return e(f, 3) * e(seam, 3) * e(zip - .75, 1.6); };
 const TROUSERS = {
   graphite: { name: 'Graphite pleated pants', note: 'Wide leg, fine check', short: 'Graphite', cloth: { color: '#434546', rough: .88, sheen: .22, sheenColor: '#6a6c6e', weave: '11.2', tone: '1.', slub: '.14', bump: '.22', crease: '52.', crumple: '.4', pants: 1, pleat: 1 }, tex: ['glen_a', 'glen_n'] },
-  jeans: { name: 'Blue bootcut jeans', note: 'Mid-blue denim, faded, gold stitching', short: 'Blue jeans', cloth: { color: '#ffffff', rough: .84, sheen: .12, sheenColor: '#6d8fb5', weave: '5.12', tone: '0.', slub: '0.', bump: '.55', crease: '38.', crumple: '.55', pants: 1, jean: 1 }, tex: ['denim_a', 'denim_n'] } };
+  jeans: { name: 'Blue bootcut jeans', note: 'Mid-blue denim, faded, gold stitching', short: 'Blue jeans', cloth: { color: '#ffffff', rough: .84, sheen: .12, sheenColor: '#6d8fb5', weave: '5.12', tone: '0.', slub: '0.', bump: '.55', crease: '38.', crumple: '.55', pants: 1, jean: 1 }, tex: ['denim_a', 'denim_n'] },
+  gurkha: { name: 'Navy Gurkha trousers', note: 'High wide waistband, side buckles, pleats', short: 'Navy Gurkha', buckles: 1, cloth: { color: '#232c43', rough: .88, sheen: .2, sheenColor: '#5c667c', weave: '9.6', tone: '1.', slub: '.16', bump: '.30', crease: '46.', crumple: '.7', seam: '.95', pants: 1, pleat: 1, gurkha: 1 }, tex: ['slub_a', 'slub_n'] },
+  baggy: { name: 'Dark baggy jeans', note: 'Deep indigo, stitched side panels', short: 'Baggy jeans', cloth: { color: '#fffffe', rough: .86, sheen: .10, sheenColor: '#6b7482', weave: '5.12', tone: '0.', slub: '0.', bump: '.55', crease: '38.', crumple: '.5', pants: 1, jean: 1, panel: 1 }, tex: ['denim_a', 'denim_n'] },
+  flare: { name: 'Brown flared trousers', note: 'Seersucker, fine stripe, bootcut flare', short: 'Brown flares', cloth: { color: '#4d3e33', rough: .86, sheen: .22, sheenColor: '#8d7c6d', weave: '8.4', tone: '1.', slub: '.08', bump: '.75', crease: '48.', crumple: '.35', seam: '.95', pants: 1, flare: 1, turn: 1, button: '#8b7c6a' }, tex: ['seer_a', 'seer_n'] },
+  ivory: { name: 'Ivory flared trousers', note: 'Smooth twill, pressed crease, flare', short: 'Ivory flares', shape: 'flare', cloth: { color: '#dbd4c9', rough: .8, sheen: .25, sheenColor: '#fff6ea', weave: '4.', tone: '.8', slub: '.04', bump: '.30', crease: '52.', crumple: '.35', seam: '.46', pants: 1, flare: 1, plainband: 1, button: '#e6dccd' }, tex: ['twill_a', 'twill_n'] },
+  sand: { name: 'Beige pleated trousers', note: 'Straight wide leg, double pleats, side tab', short: 'Beige pleated', cloth: { color: '#c5b9a3', rough: .86, sheen: .2, sheenColor: '#efe6d0', weave: '6.', tone: '1.', slub: '.03', bump: '.32', crease: '50.', crumple: '.35', seam: '.52', pants: 1, pleat: 1, sand: 1, button: '#d6cab4' }, tex: ['basket_a', 'basket_n'] } };
 const SHOES = {
-  loafer: { name: 'Taupe suede loafers', note: 'Hand-stitched, off-white sole', short: 'Suede loafers', file: 'loafer', suede: '#ab998b', sole: '#e2dccf', lining: '#b9a898', thread: '#d6cabd', fine: '#93816f' } };
-// how each top is worn: open buttons; tuck front, back, left, right; sleeves down left, right; cuffs buttoned left, right
-const fresh = k => ({ open: (TOPS[k].wear?.open || (TOPS[k].file === 'polo' ? [1, 1, 0] : [1, 1, 0, 0, 0, 0, 0])).map(Boolean), tuck: [0, 0, 0, 0], down: [...(TOPS[k].wear?.down || [false, false])], cuff: [true, true] });
-const outfit = { look: 'ghost', tops: ['linen'], pick: 'linen', bottom: 'jeans', shoes: 'loafer', worn: Object.fromEntries(Object.keys(TOPS).map(k => [k, fresh(k)])) };
+  loafer: { name: 'Taupe suede loafers', note: 'Hand-stitched, off-white sole', short: 'Suede loafers', file: 'loafer', suede: '#ab998b', sole: '#e2dccf', lining: '#b9a898', thread: '#d6cabd', fine: '#93816f' },
+  trainer: { name: 'White running shoes', note: 'White mesh, sculpted sole, black heel', short: 'White runners', file: 'trainer' },
+  clog: { name: 'Brown suede clogs', note: 'Slip-on, cork footbed, black sole', short: 'Suede clogs', file: 'clog' } };
+const BELTS = { braid: { name: 'Black braided belt', note: 'Stretch braid, brown leather ends', short: 'Braided belt', file: 'belt' } };
+// where each cut has its belt loops: cm from the middle front (f) or back (b), or from the side seam (fs, bs), and how far down they reach. The Gurkha pair closes with its own buckles and has none
+const LOOPS = { jeans: { f: [8.6, 20.2], b: [0, 15.8], end: 5.25 }, baggy: { f: [8.6, 20.2], b: [0, 15.8], end: 5.25 }, graphite: { f: [8, 18.6], b: [3.4, 16.5], end: 5.8, lean: .45 }, flare: { f: [9.6], fs: [1.6], b: [3.3], bs: [3.5], end: 4.95 }, sand: { f: [10, 17], b: [8.2], bs: [1.2], end: 5.65 } }, loopsOf = k => LOOPS[TROUSERS[k].shape || k];
+// how each top is worn: open buttons; tuck front, back, left, right; sleeves down left, right; cuffs buttoned left, right. Everything starts untucked with its sleeves down
+const fresh = k => ({ open: (TOPS[k].wear?.open || (TOPS[k].file === 'polo' ? [1, 1, 0] : [1, 1, 0, 0, 0, 0, 0])).map(Boolean), tuck: [0, 0, 0, 0], down: [true, true], cuff: [true, true] });
+const outfit = { look: 'ghost', tops: ['linen'], pick: 'linen', bottom: 'jeans', shoes: 'loafer', belt: '', worn: Object.fromEntries(Object.keys(TOPS).map(k => [k, fresh(k)])) };
 const MOST = 3, order = t => [...t.filter(k => !TOPS[k].last), ...t.filter(k => TOPS[k].last)];      // a jacket always goes on last
 // put together for a Deep Autumn colouring: warm, deep and earthy near the face, black and navy further away or warmed up
 const LOOKS = [
-  { name: 'Forest walk', why: 'Deep green on faded blue, soft suede below', tops: ['linen'], bottom: 'jeans', worn: { linen: { tuck: [1, 0, 0, 0] } } },
-  { name: 'Old library', why: 'Brown knit over green, your two richest colours', tops: ['linen', 'brown'], bottom: 'graphite', worn: { linen: { down: [1, 1] } } },
-  { name: 'First frost', why: 'Warm brown at the neck softens the black', tops: ['brown', 'puffer'], bottom: 'jeans' },
-  { name: 'Corner café', why: 'Cream stripes over faded blue, bright at your face', tops: ['polo'], bottom: 'jeans', worn: { polo: { tuck: [1, 1, 1, 1] } } },
-  { name: 'Blue hour', why: 'Navy and graphite, warmed up by taupe suede', tops: ['navy'], bottom: 'graphite', worn: { navy: { tuck: [1, 1, 1, 1] } } },
-  { name: 'Slow Sunday', why: 'The green shirt worn open over stripes', tops: ['polo', 'linen'], bottom: 'graphite', worn: { linen: { open: [1, 1, 1, 1, 1, 1, 1] } } },
-  { name: 'Night train', why: 'Green keeps an all-dark outfit warm', tops: ['linen', 'puffer'], bottom: 'graphite', worn: { linen: { down: [1, 1] } } }];
+  { for: 'work', name: 'Riviera', why: 'Deep green on ivory: rich at your face, clean below', tops: ['linen'], bottom: 'ivory' },
+  { for: 'work', name: 'Old library', why: 'Cocoa knit over green, your two richest colours', tops: ['linen', 'brown'], bottom: 'graphite' },
+  { for: 'work', name: 'Harvest', why: 'Warm camel against navy, a contrast made for you', tops: ['camel'], bottom: 'gurkha' },
+  { for: 'work', name: 'Blue hour', why: 'Navy and graphite, warmed up by taupe suede', tops: ['navy'], bottom: 'graphite' },
+  { for: 'work', name: 'Clear morning', why: 'Pale blue runs cool on you, so deep brown warms it', tops: ['sky'], bottom: 'flare' },
+  { for: 'work', name: 'Corner office', why: 'The classic: light blue shirt, navy trousers, soft suede', tops: ['sky'], bottom: 'gurkha' },
+  { for: 'work', name: 'Soft focus', why: 'Cream lights up your face, graphite keeps it serious', tops: ['cream'], bottom: 'graphite' },
+  { for: 'work', name: 'Studio day', why: 'Cocoa over beige, one warm colour in two depths', tops: ['brown'], bottom: 'sand' },
+  { for: 'work', name: 'Harbour', why: 'Navy over beige, the smart pairing that never fails', tops: ['navy'], bottom: 'sand', shoes: 'clog' },
+  { for: 'weekend', name: 'Forest walk', why: 'Deep green on faded blue, soft suede below', tops: ['linen'], bottom: 'jeans' },
+  { for: 'weekend', name: 'Open road', why: 'Warm cream at your face, denim keeps it easy', tops: ['cream'], bottom: 'jeans' },
+  { for: 'weekend', name: 'Corner café', why: 'Cream stripes over faded blue, neat and relaxed', tops: ['polo'], bottom: 'jeans' },
+  { for: 'weekend', name: 'Record shop', why: 'Camel cord open over white, dark denim below', tops: ['tee', 'camel'], bottom: 'baggy', shoes: 'trainer', worn: { camel: { open: [1, 1, 1, 1, 1, 1, 1] } } },
+  { for: 'weekend', name: 'Log cabin', why: 'Mustard check, straight from your palette, on deep indigo', tops: ['check'], bottom: 'baggy', shoes: 'clog' },
+  { for: 'weekend', name: 'Weekend market', why: 'Denim worn open, easy and light over beige', tops: ['tee', 'denim'], bottom: 'sand', shoes: 'clog', worn: { denim: { open: [1, 1, 1, 1, 1, 1, 1] } } },
+  { for: 'weekend', name: 'Farm table', why: 'Olive green and beige, grounded by brown suede', tops: ['linen'], bottom: 'sand', shoes: 'clog' },
+  { for: 'weekend', name: 'Flea market', why: 'Faded denim and brown flares, a seventies pairing', tops: ['denim'], bottom: 'flare', shoes: 'clog' },
+  { for: 'weekend', name: 'Day off', why: 'White, beige and clean runners, nothing to think about', tops: ['tee'], bottom: 'sand', shoes: 'trainer' },
+  { for: 'evening', name: 'Golden hour', why: 'Cream and deep brown, made for your colouring', tops: ['cream'], bottom: 'flare' },
+  { for: 'evening', name: 'Late table', why: 'Cocoa on ivory, your strongest warm contrast', tops: ['brown'], bottom: 'ivory' },
+  { for: 'evening', name: 'Candlelight', why: 'Green and dark brown, deep, quiet and rich', tops: ['linen'], bottom: 'flare' },
+  { for: 'evening', name: 'Desert road', why: 'The patterned jacket talks, white and denim stay quiet', tops: ['tee', 'jacket'], bottom: 'jeans' },
+  { for: 'evening', name: 'Gallery day', why: 'Crisp white over deep navy, all clean lines', tops: ['tee'], bottom: 'gurkha' },
+  { for: 'evening', name: 'Vinyl bar', why: 'Warm stripes against deep navy, relaxed but dressed', tops: ['polo'], bottom: 'gurkha' },
+  { for: 'evening', name: 'Rooftop', why: 'Ivory picks up the jacket’s pale ground, so the pattern glows', tops: ['tee', 'jacket'], bottom: 'ivory' },
+  { for: 'evening', name: 'After dark', why: 'Navy on ivory, crisp and simple for summer nights', tops: ['navy'], bottom: 'ivory' },
+  { for: 'evening', name: 'First night', why: 'Camel melting into brown, warm from collar to shoe', tops: ['camel'], bottom: 'flare', shoes: 'clog' },
+  { for: 'winter', name: 'First frost', why: 'Cocoa at the neck softens the black jacket', tops: ['brown', 'puffer'], bottom: 'jeans' },
+  { for: 'winter', name: 'Night train', why: 'Mustard check keeps black and graphite warm', tops: ['check', 'puffer'], bottom: 'graphite', shoes: 'clog' },
+  { for: 'winter', name: 'Hill station', why: 'Cream worn open over cocoa, soft and warm', tops: ['brown', 'cream'], bottom: 'graphite', worn: { cream: { open: [1, 1, 1, 1, 1, 1, 1] } } },
+  { for: 'winter', name: 'Campfire', why: 'Mustard check peeking out from cocoa knit, on dark denim', tops: ['check', 'brown'], bottom: 'baggy', shoes: 'clog' },
+  { for: 'winter', name: 'Tea break', why: 'Pale blue at the edges, warmed by the cocoa over it', tops: ['sky', 'brown'], bottom: 'gurkha' },
+  { for: 'winter', name: 'Winter market', why: 'Camel cord between white and black, runners to finish', tops: ['tee', 'camel', 'puffer'], bottom: 'baggy', shoes: 'trainer', worn: { camel: { open: [1, 1, 1, 1, 1, 1, 1] } } },
+  { for: 'winter', name: 'Fireside', why: 'Cream edges, cocoa knit, brown below: tone on tone', tops: ['cream', 'brown'], bottom: 'flare', shoes: 'clog' },
+  { for: 'winter', name: 'Harbour wall', why: 'Navy under cocoa, lifted by beige trousers', tops: ['navy', 'brown'], bottom: 'sand' },
+  { for: 'winter', name: 'Snow day', why: 'Faded denim under black, beige to lighten it all', tops: ['denim', 'puffer'], bottom: 'sand', shoes: 'clog' }];
 const fits = (s, k) => s?.open?.length === outfit.worn[k].open.length && s?.tuck?.length === 4;
 try {
   const s = JSON.parse(localStorage.getItem('wardrobe3d')), o = JSON.parse(localStorage.getItem('shirt3d'));
-  if (s) { if (s.look === 'form') outfit.look = 'form'; const t = [...new Set(s.tops || [s.top])].filter(k => TOPS[k]).slice(0, MOST); if (t.length) { outfit.tops = order(t); outfit.pick = t.includes(s.pick) ? s.pick : t[t.length - 1]; } if (TROUSERS[s.bottom]) outfit.bottom = s.bottom; if (SHOES[s.shoes]) outfit.shoes = s.shoes; for (const k in TOPS) if (fits(s.worn?.[k], k)) Object.assign(outfit.worn[k], s.worn[k]); } else if (fits(o, 'linen')) Object.assign(outfit.worn.linen, o);
+  if (s) { if (s.look === 'form') outfit.look = 'form'; const t = [...new Set(s.tops || [s.top])].filter(k => TOPS[k]).slice(0, MOST); if (t.length) { outfit.tops = order(t); outfit.pick = t.includes(s.pick) ? s.pick : t[t.length - 1]; } if (TROUSERS[s.bottom]) outfit.bottom = s.bottom; if (SHOES[s.shoes]) outfit.shoes = s.shoes; if (BELTS[s.belt]) outfit.belt = s.belt; for (const k in TOPS) if (fits(s.worn?.[k], k)) Object.assign(outfit.worn[k], s.worn[k], s.v === 2 ? {} : { tuck: [0, 0, 0, 0], down: [true, true] }); }      // before v 2 shirts started rolled up
 } catch {}
-const keep = () => { try { localStorage.setItem('wardrobe3d', JSON.stringify(waiting() || outfit)); } catch {} };
+const keep = () => { try { localStorage.setItem('wardrobe3d', JSON.stringify({ ...(waiting() || outfit), v: 2 })); } catch {} };
 let waiting = () => null;                            // while looks are browsed, the outfit in Try on is what is remembered
 let state = outfit.worn[outfit.pick];
 const outer = () => outfit.tops[outfit.tops.length - 1], posed = () => 'rest', ARM = { rest: [.2630, .8950, .030] };      // one relaxed stance
@@ -339,17 +524,78 @@ async function main() {
 if(!gl_FrontFacing)diffuseColor.rgb*=.8;`).replace('#include <normal_fragment_maps>', `
 {vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(vCm),s1=dFdy(vCm);vec3 N=normal,a=cross(q1,N),b=cross(N,q0);vec3 Tt=a*s0.x+b*s1.x,Bt=a*s0.y+b*s1.y;float dt=max(dot(Tt,Tt),dot(Bt,Bt)),k=dt==0.?0.:inversesqrt(dt);
 vec2 g=(texture2D(tN,vCm/${size}).gb*2.-1.)*${bump};normal=normalize(N+(Tt*g.x+Bt*g.y)*k*faceDirection);}`); }; return m; };
-    const mats = [cloth(o.suede, '1.15', '.55', '4.', 1), cloth(o.lining, '.5', '.25', '2.6', 0), new THREE.MeshPhysicalMaterial({ color: o.sole, roughness: .62, sheen: .1, sheenRoughness: .6, side: THREE.DoubleSide })];
-    const parts = ['up', 'in', 'so'].map((k, i) => new THREE.Mesh(geo(k), mats[i]));
+    const marked = () => { const m = new THREE.MeshPhysicalMaterial({ color: '#fff', roughness: .72, sheen: .35, sheenRoughness: .55, sheenColor: new THREE.Color('#ffffff'), specularIntensity: .35, side: THREE.DoubleSide });      // colour and cloth (mesh, suede, cork) are stored at every point
+      m.customProgramCacheKey = () => 'marked'; m.onBeforeCompile = q => { Object.assign(q.uniforms, { tN: { value: nap }, tM: { value: mc } });
+        q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCm;varying vec3 vTint,vK;attribute vec3 tint,kd;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCm=uv;vTint=tint;vK=kd;');
+        q.fragmentShader = q.fragmentShader.replace('#include <common>', `#include <common>
+varying vec2 vCm;varying vec3 vTint,vK;uniform sampler2D tN,tM;
+float far_(float s){return 1.-smoothstep(.25,.7,max(fwidth(vCm.x),fwidth(vCm.y))*s);}
+vec3 knit_(){vec2 p=vCm*vec2(6.2,5.0);p.x+=.5*mod(floor(p.y),2.);vec2 f=fract(p)-.5;float d=length(f*vec2(1.,1.15)),h=smoothstep(.16,.42,d)*far_(6.2);return vec3(f*h*(1.-smoothstep(.40,.52,d))*2.2,smoothstep(.10,.34,d));}
+vec3 cork_(){vec2 p=vCm*4.6,i=floor(p),f=fract(p);float a=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),s=fract(sin(vec2(dot(i+g,vec2(127.1,311.7)),dot(i+g,vec2(269.5,183.3))))*43758.5);vec2 r=g+s-f;float d=dot(r,r);if(d<a){a=d;id=fract(s.x*7.3+s.y*3.1);}}return vec3(sqrt(a),id,far_(4.6));}`).replace('#include <map_fragment>', `
+{vec3 c=vTint*vTint;float f=texture2D(tN,vCm/4.).r-.5,l=texture2D(tM,vCm/7.3).r-.5,b=texture2D(tM,vCm/vec2(19.,23.)+.3).r-.5;
+c*=mix(1.,mix(.86,.80+.24*knit_().z,far_(6.2)),vK.x);c*=1.+vK.y*(f*1.9+(texture2D(tN,vCm/9.+.17).r-.5)*1.5+l*.6+b*.55);c+=vK.y*vec3(.030,.020,.013)*smoothstep(.10,.32,f);
+if(vK.z>.01){vec3 q=cork_();vec3 k=mix(c*(.62+.3*l),mix(vec3(.42,.21,.085),vec3(.16,.095,.05),q.y),(1.-smoothstep(.30,.52,q.x))*step(.42,q.y)*.85);c=mix(c,mix(c*1.05,k,.35+.65*q.z),vK.z);}
+diffuseColor.rgb=c;}`).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.96,max(vK.x,max(vK.y,vK.z)));').replace('#include <normal_fragment_maps>', `
+{vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(vCm),s1=dFdy(vCm);vec3 N=normal,a=cross(q1,N),b=cross(N,q0);vec3 Tt=a*s0.x+b*s1.x,Bt=a*s0.y+b*s1.y;float dt=max(dot(Tt,Tt),dot(Bt,Bt)),k=dt==0.?0.:inversesqrt(dt);
+vec2 g=(texture2D(tN,vCm/4.).gb*2.-1.)*(.05+.55*vK.y+.35*vK.z)-knit_().xy*vK.x*.8;normal=normalize(N+(Tt*g.x+Bt*g.y)*k*faceDirection);}`).replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.sheenColor*=mix(.25,1.,vK.y)*(.15+.85*sqrt(max(vTint.g,.02)));'); }; return m; };
+    const skin = X.up_c && marked(), mats = skin ? [skin, skin, skin] : [cloth(o.suede, '1.15', '.55', '4.', 1), cloth(o.lining, '.5', '.25', '2.6', 0), new THREE.MeshPhysicalMaterial({ color: o.sole, roughness: .62, sheen: .1, sheenRoughness: .6, side: THREE.DoubleSide })];
+    const parts = ['up', 'in', 'so'].map((k, i) => { const g = geo(k); if (skin) { g.setAttribute('tint', new THREE.BufferAttribute(X[k + '_c'], 3, true)); g.setAttribute('kd', new THREE.BufferAttribute(X[k + '_k'], 3, true)); } return new THREE.Mesh(g, mats[i]); });
     // threads: a slightly bent, twisted strand for the hand stitches, a plain one for machine stitches
     const strand = (() => { const g = new THREE.CapsuleGeometry(1, 1, 5, 12, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { let x = p.getX(i), y = p.getY(i), z = p.getZ(i); const e = Math.sign(y) * Math.max(0, Math.abs(y) - .5), t = Math.max(-.5, Math.min(.5, y)); const a = Math.atan2(z, x), q = Math.hypot(x, z) * (1 + .10 * Math.cos(3 * a + t * 13)); p.setXYZ(i, q * Math.cos(a), t, q * Math.sin(a) * .8 - 1.1 * t * t * 4 * .55); g.attributes.uv.setXY(i, e, 0); g.attributes.normal.setY(i, g.attributes.normal.getY(i) * 6); } return g; })();
-    for (const kind of [0, 1]) { const ix = []; for (let i = 0; i < X.st_s.length / 3; i++) if (X.st_s[3 * i + 2] === kind) ix.push(i);
+    if (!skin) for (const kind of [0, 1]) { const ix = []; for (let i = 0; i < X.st_s.length / 3; i++) if (X.st_s[3 * i + 2] === kind) ix.push(i);
       const m = new THREE.InstancedMesh(strand, new THREE.MeshPhysicalMaterial({ color: kind ? o.fine : o.thread, roughness: .75, sheen: .3, sheenColor: new THREE.Color('#fff'), sheenRoughness: .4 }), ix.length), M = new THREE.Matrix4, d = new THREE.Vector3, n = new THREE.Vector3, x = new THREE.Vector3, p = new THREE.Vector3;
       m.material.onBeforeCompile = q => { q.vertexShader = q.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y+=uv.x*length(instanceMatrix[0].xyz)/length(instanceMatrix[1].xyz);').replace('#include <common>', '#include <common>\n#define USE_UV_LOCAL'); };
       ix.forEach((i, j) => { d.fromArray(X.st_d, 3 * i).normalize(); n.fromArray(X.st_n, 3 * i); n.addScaledVector(d, -n.dot(d)).normalize(); x.crossVectors(d, n); const L = (X.st_s[3 * i] - 1.2 * X.st_s[3 * i + 1]) / 1000, r = X.st_s[3 * i + 1] / 1000; p.fromArray(X.st_p, 3 * i); M.makeBasis(x.multiplyScalar(r), d.multiplyScalar(L), n.multiplyScalar(r)).setPosition(p); m.setMatrixAt(j, M); }); parts.push(m); }
     const g = new THREE.Group; for (const side of [1, -1]) { const s = new THREE.Group; for (const p of parts) { const m = p.isInstancedMesh ? new THREE.InstancedMesh(p.geometry, p.material, p.count) : new THREE.Mesh(p.geometry, p.material); if (p.isInstancedMesh) m.instanceMatrix = p.instanceMatrix; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.material.shadowSide = THREE.DoubleSide; s.add(m); }
       s.position.set(side * .106, .0004, -.094); s.rotation.y = side * .10; s.scale.x = side; g.add(s); }
     fig.add(g); return feet[id] = g; };
+  // ---------- the belt: braided strap, leather ends, stitches and a brushed buckle
+  const straps = {}, strap = async (id, name = BELTS[id].file) => {
+    const [D, braid, nap] = await Promise.all([file(name, 9e4), T1('braid'), T1('suede')]); if (straps[id]) return straps[id]; const X = D.A, g = new THREE.Group;
+    const mat = (o, code, bump, lit = '') => { const m = new THREE.MeshPhysicalMaterial({ side: THREE.DoubleSide, ...o }); m.shadowSide = THREE.DoubleSide; m.customProgramCacheKey = () => 'strap' + code + bump; m.onBeforeCompile = q => { Object.assign(q.uniforms, { tB: { value: braid }, tN: { value: nap }, tM: { value: mc } });
+      q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vCm;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCm=uv;');
+      q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vCm;uniform sampler2D tB,tN,tM;').replace('#include <map_fragment>', '{' + code + '}').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + lit).replace('#include <normal_fragment_maps>', bump && `
+{vec3 q0=dFdx(-vViewPosition),q1=dFdy(-vViewPosition);vec2 s0=dFdx(vCm),s1=dFdy(vCm);vec3 N=normal,a=cross(q1,N),b=cross(N,q0);vec3 Tt=a*s0.x+b*s1.x,Bt=a*s0.y+b*s1.y;float dt=max(dot(Tt,Tt),dot(Bt,Bt)),k=dt==0.?0.:inversesqrt(dt);
+vec2 g=${bump};normal=normalize(N+(Tt*g.x+Bt*g.y)*k*faceDirection);}`); }; return m; };
+    const kinds = {
+      br: mat({ color: '#fff', roughness: .58, sheen: .16, sheenRoughness: .4, sheenColor: new THREE.Color('#8a8d94'), specularIntensity: .6 }, 'float f=texture2D(tB,vCm/vec2(28.,35.)).r;diffuseColor.rgb=vec3(.0125,.0125,.0135)*(.12+2.4*f*f);', '(texture2D(tB,vCm/vec2(28.,35.)).gb*2.-1.)*1.25', 'roughnessFactor=mix(1.,roughnessFactor,smoothstep(.05,.4,texture2D(tB,vCm/vec2(28.,35.)).r));'),
+      le: mat({ color: '#fff', roughness: .56, sheen: .12, sheenRoughness: .5, sheenColor: new THREE.Color('#c9a88f'), specularIntensity: .42 }, 'float f=texture2D(tN,vCm/9.).r-.5,l=texture2D(tM,vCm/31.).r-.5,b=texture2D(tM,vCm/vec2(74.,53.)+.4).r-.5;diffuseColor.rgb=vec3(.078,.046,.033)*(1.+f*.30+l*.42+b*.40);', '(texture2D(tN,vCm/6.5).gb*2.-1.)*.16'),
+      me: mat({ color: '#cbcac7', roughness: .30, metalness: .68, clearcoat: .22, clearcoatRoughness: .3 }, 'float s=texture2D(tM,vec2(vCm.x*.004,vCm.y*.21)).r-.5,u=texture2D(tM,vec2(vCm.x*.011,vCm.y*.63)+.3).r-.5;diffuseColor.rgb*=1.+s*.34+u*.26;', ''),
+      th: mat({ color: '#2a1c14', roughness: .8, sheen: .25, sheenRoughness: .5, sheenColor: new THREE.Color('#a58a76') }, '', '') };
+    g.userData.parts = Object.keys(kinds).map(k => { const b = new THREE.BufferGeometry, p = scaled(X[k + '_v'], 1e-5, Float32Array); b.setAttribute('position', new THREE.BufferAttribute(p, 3)); b.setAttribute('normal', new THREE.BufferAttribute(X[k + '_n'], 3, true)); b.setAttribute('uv', new THREE.BufferAttribute(scaled(X[k + '_uv'], .02, Float32Array), 2)); b.setIndex(new THREE.BufferAttribute(X[k + '_t'], 1)); const m = new THREE.Mesh(b, kinds[k]); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.raw = p.slice(); m.userData.kind = k; g.add(m); return m; });
+    g.visible = false; fig.add(g); return straps[id] = g; };
+  // the trousers' own belt loops, lifted off the waistband so that they pass over the belt
+  const lifted = id => { const leg = legs[id], L = loopsOf(id); if (!L || leg.userData.loops) return leg.userData.loops; const { position: P, uv: U, pl: Q } = leg.geometry.attributes, NR = leg.geometry.attributes.normal, half = P.count / 2, C = 190, pos = [], uv = [], pl = [], ix = [];
+    const at = (s, X, t) => { const o = new Float64Array(9); let last = null; for (let j = 2; j < 34; j++) { const b = s * half + j * C; let i = 0; const up = U.getX(b + C - 1) > U.getX(b); while (i < C - 2 && (up ? U.getX(b + i + 1) < X : U.getX(b + i + 1) > X)) i++; const u0 = U.getX(b + i), u1 = U.getX(b + i + 1), f = Math.min(1, Math.max(0, (X - u0) / (u1 - u0 || 1))), g = (A, k) => A.getComponent(b + i, k) * (1 - f) + A.getComponent(b + i + 1, k) * f, row = [g(P, 0), g(P, 1), g(P, 2), g(NR, 0), g(NR, 1), g(NR, 2), g(Q, 0), g(Q, 1), g(Q, 2), g(U, 1)];
+      if (last && row[9] >= t || j === 33) { const w = last ? Math.min(1, Math.max(0, (t - last[9]) / (row[9] - last[9] || 1))) : 1; for (let k = 0; k < 9; k++) o[k] = (last || row)[k] * (1 - w) + row[k] * w; return o; } last = row; } return o; };
+    const T = [.13, .2, .3, .4, .55, .9, 1.6, 2.3, 3, 3.7, 4.05, 4.25, 4.5, 4.8, 5.1, 5.4, 5.7].filter(t => t < L.end - .1).concat(L.end), W = [-.59, -.58, -.5, -.3, 0, .3, .5, .58, .59], E = [1.5, .5, .1, 0, 0, 0, .1, .5, 1.5], sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+    for (const s of [0, 1]) for (const [kind, list] of Object.entries(L)) if (Array.isArray(list)) for (const c of list) {
+      const front = kind[0] === 'f', side = kind[1] === 's', edge = s * half + 8 * C + (front ? 0 : C - 1), full = Math.abs(U.getX(edge)), sg = Math.sign(U.getX(edge)), over = front && P.getX(s * half + 8 * C + 60) > 0 && !side && c < 17.8, cols = W.map((w, i) => [w, E[i]]).filter(([w]) => c > .7 || side || w >= 0), b0 = pos.length / 3;
+      for (const t of T) for (const [w, e] of cols) { const cc = c + w + (front ? (L.lean || 0) * Math.max(0, t - 3.9) : 0), X = side ? sg * (c + w) : sg * (full - cc), o = at(s, X, t), h = Math.max(.15, (over ? 8.1 : 4.6) * sm((t - .02) / .40) * (1 - sm((t - 4.12) / (L.end - 4.12))) + .25 - e) / 1000, l = Math.hypot(o[3], o[5]) || 1; pos.push(o[0] + o[3] / l * h, o[1], o[2] + o[5] / l * h); uv.push(X, t); pl.push(o[6], o[7], o[8]); }
+      const n = cols.length; for (let j = 0; j < T.length - 1; j++) for (let i = 0; i < n - 1; i++) { const a = b0 + j * n + i; ix.push(a, a + n, a + 1, a + 1, a + n, a + n + 1); } }
+    const g = new THREE.BufferGeometry; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2)); g.setAttribute('pl', new THREE.BufferAttribute(new Float32Array(pl), 3)); for (let q = 0; q < ix.length; q += 3) { const [i, j, k] = [ix[q], ix[q + 1], ix[q + 2]].map(x => 3 * x), ax = pos[j] - pos[i], ay = pos[j + 1] - pos[i + 1], az = pos[j + 2] - pos[i + 2], bx = pos[k] - pos[i], by = pos[k + 1] - pos[i + 1], bz = pos[k + 2] - pos[i + 2]; if ((ay * bz - az * by) * pos[i] + (ax * by - ay * bx) * pos[i + 2] < 0) [ix[q + 1], ix[q + 2]] = [ix[q + 2], ix[q + 1]]; } g.setIndex(ix); g.computeVertexNormals(); { const n = g.attributes.normal, p = g.attributes.position; for (let i = 0; i < n.count; i++) if (n.getX(i) * p.getX(i) + n.getZ(i) * p.getZ(i) < 0) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); }
+    const m = new THREE.Mesh(g, leg.material); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.raw = g.attributes.position.array.slice(); leg.add(m); return leg.userData.loops = m; };
+  // under a top that hangs loose the belt is pressed flat, so that it never shows through the cloth
+  let seen = 1; const girdle = () => {
+    const g = straps[outfit.belt], leg = legs[outfit.bottom]; if (!g || !g.visible) return; const A = 240, H = 9, y0 = .996, dy = .0075, far = new Float32Array(A * H).fill(9), bin = (x, z) => Math.floor((Math.atan2(x, z) / Math.PI + 1) * A / 2) % A;
+    for (const t of stack()) { const G_ = t.parts[0].geometry.attributes, P = G_.position.array, tk = G_.tk.array, hd = G_.hd.array; for (let i = 0, k = 0; i < P.length; i += 3, k++) { const y = P[i + 1], h = Math.floor((y - y0) / dy); if (h < 0 || h >= H || hd[k] > .4 || tk[k] > .5) continue; const r = Math.hypot(P[i], P[i + 2]), a = bin(P[i], P[i + 2]) * H + h; if (r < far[a] && r > .09) far[a] = r; } }
+    const lim = far.slice(); for (let a = 0; a < A; a++) for (let h = 0; h < H; h++) { let m = 9; for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (h + j >= 0 && h + j < H) m = Math.min(m, far[(a + i + A) % A * H + h + j]); lim[a * H + h] = m - .0022; }
+    let on = 0, all = 0; for (const m of [...g.userData.parts, leg.userData.loops]) { if (!m) continue; const o = m.userData.raw, a = m.geometry.attributes.position; for (let i = 0; i < o.length; i += 3) { const h = Math.min(H - 1, Math.max(0, Math.floor((o[i + 1] - y0) / dy))), r = Math.hypot(o[i], o[i + 2]), l = lim[bin(o[i], o[i + 2]) * H + h], f = l < r ? l / r : 1; a.array[i] = o[i] * f; a.array[i + 2] = o[i + 2] * f; if (m.userData.kind === 'me') { all++; if (l > 8) on++; } } a.needsUpdate = true; }
+    const was = seen; seen = on / all; if (at === 'belt' && was > .5 !== seen > .5) hint(); };
+  // the back of a hem hangs over the heel of whichever shoe is on, instead of cutting through it
+  const NC = 190, hem = (leg, shoe) => {
+    const id = outfit.shoes, P = leg.geometry.attributes.position, o = leg.userData.raw ||= P.array.slice(); if (leg.userData.hem === id) return; leg.userData.hem = id; P.array.set(o); const half = o.length / 6, rows = half / NC, A = 48, H = 40, dy = .005;
+    for (const s of [0, 1]) {
+      const at = (j, i) => 3 * (s * half + j * NC + i); let j0 = rows - 3, cx = 0, cz = 0; for (let i = 0; i < NC - 1; i++) { const a = at(rows - 3, i); cx += o[a] / (NC - 1); cz += o[a + 2] / (NC - 1); } while (j0 > 9 && o[at(j0 - 1, 60) + 1] < .19) j0--;
+      const side = Math.sign(cx), E = new Float32Array(A * H), q = new THREE.Vector3, back = a => { const t = Math.min(1, Math.max(0, (-Math.cos(a) - .10) / .5)); return t * t * (3 - 2 * t); };         // angle from straight ahead
+      const g = shoe.children[side > 0 ? 0 : 1]; g.updateMatrix(); for (const m of g.children.slice(0, 3)) { const V = m.geometry.attributes.position; for (let k = 0; k < V.count; k++) { q.fromBufferAttribute(V, k).applyMatrix4(g.matrix); const x = q.x - cx, z = q.z - cz, h = Math.round(q.y / dy); if (z > 0 || h < 0 || h >= H) continue; const a = Math.floor((Math.atan2(x, z) / Math.PI + 1) * A / 2) % A, l = Math.hypot(x, z); if (l > E[a * H + h]) E[a * H + h] = l; } }
+      for (let a = 0; a < A; a++) { for (let h = 1; h < H; h++) E[a * H + h] = Math.max(E[a * H + h], E[a * H + h - 1] - .0022); for (let h = H - 2; h >= 0; h--) E[a * H + h] = Math.max(E[a * H + h], E[a * H + h + 1] - .003); }
+      let d = new Float32Array((rows - 2 - j0) * NC); const n = rows - 2 - j0;
+      for (let j = 0; j < n; j++) for (let i = 0; i < NC; i++) { const k = at(j0 + j, i), x = o[k] - cx, z = o[k + 2] - cz, th = Math.atan2(x, z), l = Math.hypot(x, z), f = (th / Math.PI + 1) * A / 2 - .5, a = Math.floor(f), h = Math.min(H - 1, Math.max(0, Math.round(o[k + 1] / dy))), e = Math.max(E[(a + A) % A * H + h], E[(a + 1) % A * H + h]); d[j * NC + i] = Math.max(0, e + .0045 - l) * back(th); }
+      const M = NC - 1, soft = (R, C) => { const t = new Float32Array(d.length); for (let j = 0; j < n; j++) for (let i = 0; i < M; i++) { let v = 0; for (let e = -R; e <= R; e++) for (let c = -C; c <= C; c++) v = Math.max(v, d[Math.min(n - 1, Math.max(0, j + e)) * NC + (i + c + M) % M] * (1 - .12 * Math.abs(e)) * (1 - .10 * Math.abs(c))); t[j * NC + i] = v; } for (let j = 0; j < n; j++) for (let i = 0; i < M; i++) { let v = 0, w = 0; for (let e = -R; e <= R; e++) for (let c = -C; c <= C; c++) { v += t[Math.min(n - 1, Math.max(0, j + e)) * NC + (i + c + M) % M]; w++; } d[j * NC + i] = v / w; } for (let j = 0; j < n; j++) d[j * NC + M] = d[j * NC]; };
+      if (d.some(x => x > 0)) { soft(4, 4); for (let j = j0; j < rows; j++) for (let i = 0; i < NC; i++) { const k = at(j, i), f = d[Math.min(n - 1, j - j0) * NC + i] * Math.min(1, (j - j0) / 6); if (!f) continue; const x = o[k] - cx, z = o[k + 2] - cz, l = Math.hypot(x, z) || 1; P.array[k] += x / l * f; P.array[k + 2] += z / l * f; } }
+    }
+    P.needsUpdate = true; };
   let body = null, making = null; const hands = [];     // the mannequin, made the first time it is shown
   const mannequin = () => making ||= file('mannequin', 8.6e5).then(({ A }) => {
     body = wearable(solid(A, 'body')); const m = solid(A, 'arm'); hands.push(wearable(m), wearable(new THREE.Mesh(m.geometry, m.material.clone()))); hands[1].scale.x = -1; }).catch(e => { making = null; throw e; });
@@ -369,10 +615,16 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   }
   const sew2 = (() => { const c = document.createElement('canvas'); c.width = 256; c.height = 96; const g = c.getContext('2d'); g.fillStyle = '#ece6da'; g.fillRect(0, 0, 256, 96); g.fillStyle = 'rgba(120,105,85,.16)'; for (let i = 0; i < 96; i += 3) g.fillRect(0, i, 256, 1); g.strokeStyle = '#c9bda8'; g.setLineDash([7, 5]); g.lineWidth = 2; g.strokeRect(6, 6, 244, 84); g.fillStyle = '#4a3f33'; g.font = '600 38px Georgia, serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.letterSpacing = '9px'; g.fillText('AMEN', 132, 50); const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t; })();
 
-  const legs = {}, pair = async id => { const o = TROUSERS[id], [{ A }, a, n] = await Promise.all([file('legs-' + id, 2.5e5), ...o.tex.map(T1)]); if (legs[id]) return legs[id];
+  // two flat metal buckles, laid on the straps at the hips
+  const buckles = ({ g }) => { const s = new THREE.Shape, R = (o, x0, y0, x1, y1, r) => { o.moveTo(x0 + r, y0); o.lineTo(x1 - r, y0); o.quadraticCurveTo(x1, y0, x1, y0 + r); o.lineTo(x1, y1 - r); o.quadraticCurveTo(x1, y1, x1 - r, y1); o.lineTo(x0 + r, y1); o.quadraticCurveTo(x0, y1, x0, y1 - r); o.lineTo(x0, y0 + r); o.quadraticCurveTo(x0, y0, x0 + r, y0); return o; };
+    for (const [x, y] of [[-1.45, -.9], [-1.25, -1.2], [-.72, -1.3], [-.72, -1.55], [-.5, -1.62], [-.4, -1.45], [.92, -1.45], [.92, -1.78], [1.28, -1.78], [1.28, 1.78], [.92, 1.78], [.92, 1.45], [-.4, 1.45], [-.5, 1.62], [-.72, 1.55], [-.72, 1.3], [-1.25, 1.2], [-1.45, .9]]) s.currentPoint.x || s.curves.length ? s.lineTo(x, y) : s.moveTo(x, y);
+    s.closePath(); s.holes.push(R(new THREE.Path, -.62, -1.2, .88, 1.2, .08)); const e = new THREE.ExtrudeGeometry(s, { depth: .07, bevelEnabled: true, bevelSize: .045, bevelThickness: .045, bevelSegments: 2 }); e.scale(.01, .01, .01);
+    const m = new THREE.MeshPhysicalMaterial({ color: '#cfcac0', roughness: .30, metalness: .6, clearcoat: .35 }), P = g.attributes.position, U = g.attributes.uv, N = g.attributes.normal, near = (sx, u, v) => { let b = 1e9, w = 0; for (let i = 0; i < P.count; i++) if (P.getX(i) * sx > .03 && P.getY(i) > .9) { const d = Math.hypot(U.getX(i) - u, U.getY(i) - v) + (U.getY(i) < .2 ? 9 : 0); if (d < b) b = d, w = i; } return w; }, V = (a, i) => new THREE.Vector3().fromBufferAttribute(a, i);
+    return [1, -1].map(sx => { const i = near(sx, 3.6 * sx, 3.1), x = V(P, near(sx, 2.4 * sx, 3.1)).sub(V(P, near(sx, 4.8 * sx, 3.1))).normalize(), n = V(N, i), y = new THREE.Vector3().crossVectors(n, x).normalize(); x.crossVectors(y, n); const b = new THREE.Mesh(e, m); b.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, n).setPosition(V(P, i).addScaledVector(n, .0009))); b.castShadow = b.receiveShadow = true; b.frustumCulled = false; return b; }); };
+  const legs = {}, pair = async id => { const o = TROUSERS[id], [{ A }, a, n] = await Promise.all([file('legs-' + (o.shape || id), 2.5e5), ...o.tex.map(T1)]); if (legs[id]) return legs[id];
     const fine = () => { const g = new THREE.BufferGeometry, n = A.v.length, P = scaled(A.v, 1 / 16000, Float32Array), uv = scaled(A.uv, .01, Float32Array); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(A.n, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('pl', new THREE.BufferAttribute(scaled(A.l, .01, Float32Array), 3)); g.setIndex(new THREE.BufferAttribute(A.t, 1)); return { g, R: n / 3, ruv: uv, update() {} }; };
     const Q = fine();
-    const q = wearable(new THREE.Mesh(Q.g, fabric(o.cloth, { a, n, m: mc, c: cr }))); q.visible = false; return legs[id] = q; };
+    const q = wearable(new THREE.Mesh(Q.g, fabric(o.cloth, { a, n, m: mc, c: cr }))); q.visible = false; if (o.buckles) for (const b of buckles(Q)) q.add(b); return legs[id] = q; };
 
   // ---------- a top: cloth, buttons and its own cloth worker
   const disc = (() => { const s = new THREE.Shape; s.absarc(0, 0, 5.2, 0, Math.PI * 2); for (const [x, y] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const h = new THREE.Path; h.absarc(x * 1.25, y * 1.25, .62, 0, Math.PI * 2, true); s.holes.push(h); } const g = new THREE.ExtrudeGeometry(s, { depth: .9, bevelEnabled: true, bevelSize: .5, bevelThickness: .5, bevelSegments: 2, curveSegments: 24 }); g.scale(.001, .001, .001); return g; })();
@@ -383,9 +635,9 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const dist = (p, i, j) => Math.hypot(p[3 * i] - p[3 * j], p[3 * i + 1] - p[3 * j + 1], p[3 * i + 2] - p[3 * j + 2]);
   const plain = new THREE.DataTexture(new Uint8Array([128, 0, 0, 255]), 1, 1); plain.needsUpdate = true;
   const tops = {}, sew = async id => {
-    const o = TOPS[id], [D, a, n, st] = await Promise.all([file(o.file, 2.7e5), ...o.tex.map(T1), o.cloth.knit && !o.cloth.mel ? texs.stripes ||= tex('stripes.png', 1) : null]); if (tops[id]) return tops[id];
+    const o = TOPS[id], [D, a, n, st] = await Promise.all([file(o.file, 2.7e5), ...o.tex.map(T1), o.extra ? texs[o.extra] ||= tex(o.extra + '.webp', 1) : o.cloth.knit && !o.cloth.mel ? texs.stripes ||= tex('stripes.png', 1) : null]); if (tops[id]) return tops[id];
     const X = D.A, V = D.V || D.btn.map(b => b[2]), nb = o.zip ? 0 : D.btn.length, knit = !!o.cloth.knit, me = outfit.worn[id], kind = o.file;
-    const sheet = sheets[kind] ||= o.zip ? plain : (() => { const t = new THREE.CanvasTexture(drawDetail(kind, D.lines, V, phone ? .6 : .95)); t.anisotropy = 8; return t; })();
+    const sheet = sheets[kind + (o.extra || '') + (o.cloth.cord ? 'cord' : '') + (o.cloth.wash ? 'wash' : '') + (o.points ? 'loop' : '')] ||= o.zip ? plain : (() => { const t = new THREE.CanvasTexture(drawDetail(kind, D.lines, V, phone ? .6 : .95, o.cloth.patch, o.cloth.cord, o.cloth.wash, o.points)); t.anisotropy = 8; return t; })();
     const S = subdivide(X.sv, p => p < 5 || p === 9 || p === 10 ? 0 : p < 7 ? 1 : p < 9 ? p - 5 : 4, X.uv, X.pan, X.tri, (i, v) => X.sv[i] === v, o.zip ? .005 : o.cloth.mel ? .0024 : knit ? .0034 : .0013, o.zip ? .005 : o.cloth.mel ? .0030 : knit ? .0040 : .0021);
     const duv = new Float32Array(2 * S.R); if (o.zip) { const qt = new Float32Array(4 * S.R); for (let i = 0; i < S.R; i++) qt.set(quilt(S.rpan[i], S.ruv[2 * i], S.ruv[2 * i + 1], D.lines), 4 * i); S.g.setAttribute('qt', new THREE.BufferAttribute(qt, 4)); S.lift((p, u, v) => (p === 7 ? .0032 : p === 8 ? .0070 : .0040) * loft(quilt(p, u, v, D.lines))); } else for (let i = 0; i < S.R; i++) duv.set(place(kind, S.rpan[i], S.ruv[2 * i], S.ruv[2 * i + 1]), 2 * i);
     S.g.setAttribute('duv', new THREE.BufferAttribute(duv, 2)); S.g.setAttribute('tk', new THREE.BufferAttribute(new Float32Array(S.R), 1)); S.g.setAttribute('hd', new THREE.BufferAttribute(new Float32Array(S.R), 1)); const hd = S.g.attributes.hd.array;
@@ -393,7 +645,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     const T = { a, n, m: mc, c: cr, d: sheet, s: st }, mesh = wearable(new THREE.Mesh(S.g, fabric(o.cloth, T))), parts = [mesh];
     const dm = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide }); dm.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float tk,hd;varying float vT,vY,vH;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvT=tk;vH=hd;vY=position.y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vT,vY,vH;').replace('#include <map_fragment>', `if(vH>.5||vT>.5&&vY<${WAIST})discard;`); }; mesh.customDepthMaterial = dm;
     if (knit) { const f = new THREE.Mesh(S.g, fabric({ ...o.cloth, shell: 1 }, T)); f.material.side = THREE.FrontSide; f.frustumCulled = false; f.receiveShadow = true; fig.add(f); parts.push(f); }
-    const mk = (g, c, r) => { const m = new THREE.InstancedMesh(g, new THREE.MeshPhysicalMaterial({ color: c, roughness: r, clearcoat: r < .5 ? .3 : 0, clearcoatRoughness: .35 }), nb + (D.arms ? 2 : 0)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; fig.add(m); parts.push(m); return m; };
+    const mk = (g, c, r) => { const m = new THREE.InstancedMesh(g, new THREE.MeshPhysicalMaterial({ color: c, roughness: r, clearcoat: r < .5 ? .3 : 0, clearcoatRoughness: .35 }), nb + (D.arms ? 2 : 0) + (o.points ? 2 : 0)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; fig.add(m); parts.push(m); return m; };
     const discs = mk(disc, o.disc, o.cloth.mel ? .6 : .42), threads = mk(bar, o.thread, .9), lift = o.cloth.mel ? .0021 : knit ? .0032 : .0013;
     const at = (o.zip ? [] : D.btn).map((b, i) => ({ hole: S.first(b[0]), sew: S.first(b[1]), below: S.first(i < nb - 1 ? D.btn[i + 1][1] : D.hang ?? D.btn[i - 1][1]), sign: i === nb - 1 && D.hang === undefined ? 1 : -1 })), cuffs = (D.arms || []).map(a => Object.fromEntries(Object.entries(a.btn).map(([k, v]) => [k, S.first(v)])));
     const spots = Array.from({ length: nb + cuffs.length + (o.zip ? 1 : 0) }, () => new THREE.Vector3);
@@ -401,6 +653,8 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(.034, .0128, 6, 1), new THREE.MeshLambertMaterial({ map: sew2, side: THREE.DoubleSide })); tag.receiveShadow = true; tag.frustumCulled = false; fig.add(tag); parts.push(tag); tag.isTag = true;
     const mid = D.collar.map((c, i) => [Math.abs(X.pos[3 * c.s[0]]) - (X.pos[3 * c.s[0] + 2] < 0 ? 9 : 0), i]).sort((a, b) => a[0] - b[0])[0][1], tagA = S.first(D.collar[mid].s[0]), tagB = S.first(D.collar[mid].s[D.collar[mid].s.length - 1]);
     const setTag = () => { const a = new THREE.Vector3().fromArray(S.P, 3 * tagA), b = new THREE.Vector3().fromArray(S.P, 3 * tagB), up = b.clone().sub(a).normalize(), x = new THREE.Vector3(1, 0, 0), z = x.clone().cross(up).normalize(); x.crossVectors(up, z); tag.matrixAutoUpdate = false; tag.matrix.makeBasis(x, up, z).setPosition(a.lerp(b, .5).addScaledVector(z, .0042)); };
+    // a button-down collar: a small button at each point
+    const tips = o.points ? (c => [c[2], c[c.length - 3]].map(q => [S.first(q.l[3]), S.first(q.l[4])]))(D.collar.filter(c => c.l.length)) : [];
     let tk = null;
     // the zip's slider sits where the teeth part; undone all the way it hangs at the bottom of one side
     const stops = me => Math.max(1, me.open.filter(Boolean).length), pull = o.zip && new THREE.Mesh(tugger, metal); if (pull) { pull.castShadow = pull.receiveShadow = true; pull.frustumCulled = false; pull.matrixAutoUpdate = false; fig.add(pull); parts.push(pull); }
@@ -411,13 +665,15 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
       const put = (i, v, o, sign, hide) => { n.fromArray(S.Q, 3 * v); p.fromArray(S.P, 3 * v); d.fromArray(S.P, 3 * o).sub(p).multiplyScalar(sign); d.addScaledVector(n, -d.dot(n)).normalize(); x.crossVectors(d, n); M.makeBasis(x, d, n); p.addScaledVector(n, lift); M.setPosition(p); if (hide ||= hd[v] > .5) M.scale(new THREE.Vector3(0, 0, 0)); discs.setMatrixAt(i, M); threads.setMatrixAt(i, M); spots[i].copy(p); spots[i].n = n.clone(); if (hide) spots[i].y = -9; };
       at.forEach((b, i) => { const v = me.open[i] ? b.sew : b.hole; put(i, v, b.below, b.sign, tk && tk[D.btn[i][1]] > .5 && S.P[3 * v + 1] < WAIST); });
       cuffs.forEach((c, k) => { const folded = dist(S.P, c.hole, c.holeD) < .002, rolled = dist(S.P, c.rsew, c.rsewD) > .004; if (rolled || folded) put(nb + k, c.rsew, c.rsewD, 1, !rolled); else me.cuff[k] ? put(nb + k, c.hole, c.holeD, 1) : put(nb + k, c.sew, c.sewD, 1); });
+      tips.forEach(([v, b], k) => { n.fromArray(S.Q, 3 * v); p.fromArray(S.P, 3 * v); d.fromArray(S.P, 3 * b).sub(p).multiplyScalar(-1); d.addScaledVector(n, -d.dot(n)).normalize(); x.crossVectors(d, n); M.makeBasis(x, d, n).scale(new THREE.Vector3(.82, .82, .82)); M.setPosition(p.addScaledVector(n, lift)); discs.setMatrixAt(nb + 2 + k, M); threads.setMatrixAt(nb + 2 + k, M); });
       discs.instanceMatrix.needsUpdate = threads.instanceMatrix.needsUpdate = true; };
     const soften = t => { let a = Float32Array.from(t); if (t.every(x => !x)) return a; const c = new Float32Array(a.length); for (let i = 0; i < X.si.length; i++) c[X.si[i]]++; for (let k = 0; k < 5; k++) { const b = new Float32Array(a.length); for (let i = 0; i < X.si.length; i += 2) { const x = X.si[i], y = X.si[i + 1]; b[x] += a[y]; b[y] += a[x]; } for (let i = 0; i < a.length; i++) if (c[i]) a[i] = .4 * a[i] + .6 * b[i] / c[i]; } return a; };
     const zipped = Array.from(D.zip || [], z => [z[0], z[1]]), cloth = { tri: X.tri, sv: X.sv, pan: X.pan, si: X.si, sl: X.sl, zip: zipped }, neck = new Uint8Array(X.pos.length / 3), inert = new Uint8Array(neck.length); for (let i = 0; i < X.sv.length; i++) if (X.pan[i] === 7 || X.pan[i] === 8) neck[X.sv[i]] = 1;
-    const G = { id, D, S, spots, parts, knit, nb, zip: o.zip, neck, resting: true, next: null, p: Float32Array.from(X.pos), ver: 0 }; let gen = 0, wore = me.down.join(), pose0 = 'rest', done = null;
+    const G = { id, D, S, spots, parts, knit, nb, zip: o.zip, plain: o.plain, neck, resting: true, next: null, p: Float32Array.from(X.pos), ver: 0 }; let gen = 0, wore = me.down.join(), pose0 = 'rest', done = null;
     G.depth = () => depth(cloth, G.p, gone(G.p));
     G.sheet = (press, p = G.p, bare) => {                              // what an outer layer has to lie on: my visible cloth
-      const n = new Float32Array(p.length), g = gone(p), skip = Uint8Array.from(neck); for (let i = 0; i < skip.length; i++) if (press?.[i] || bare && G.cls[i] % 3) skip[i] = 1;
+      const n = new Float32Array(p.length), g = gone(p), skip = Uint8Array.from(neck); for (let i = 0; i < skip.length; i++) if (press?.[i] === 1 || (bare || o.plain) && G.cls[i] % 3) skip[i] = 1;
+      if (o.plain) { const f = field(posed()); for (let i = 0; i < skip.length; i++) if (Math.abs(p[3 * i]) > .12 && p[3 * i + 1] < 1.34 && f.at(p[3 * i], p[3 * i + 1], p[3 * i + 2]) > .012) skip[i] = 1; }      // loose folds at the sides are pressed flat
       for (let t = 0; t < X.tri.length; t += 3) { if (g(X.pan[X.tri[t]])) continue; const a = 3 * X.sv[X.tri[t]], b = 3 * X.sv[X.tri[t + 1]], c = 3 * X.sv[X.tri[t + 2]], ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2], x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const q of [a, b, c]) { n[q] += x; n[q + 1] += y; n[q + 2] += z; } }
       for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i], n[i + 1], n[i + 2]); if (l > 1e-9) { n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; } } return { p, n, skip }; };
     G.cover = mark => { const a = S.g.attributes.hd; a.array.set(S.scalar(mark)); a.needsUpdate = true; setButtons(); };
@@ -429,17 +685,19 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     const how = () => ({ open: V.map((_, i) => !!me.open[i]), tuck: G.tuck || me.tuck, down: me.down, cuff: me.cuff, V });
     const figure = q => { const F = moves[q]; return { B: { ...F.meta.sdfB, d: F.A.sdfB }, O: { ...F.meta.sdfO, d: F.A.sdfO } }; };
     // drape me over the layers beneath; settles only if something about me, them or the arms has changed
-    const key = (under, press, pose) => JSON.stringify([me, G.tuck || 0, under.map(u => u.id + u.ver), press ? Array.from(press).reduce((a, b, i) => (a * 31 + b * (i + 1)) % 1e9, 7) : 0, pose]);
-    G.key = JSON.stringify([fresh(id), 0, [], 0, pose0]);
+    // how far each thread runs across the body, for an oversized piece
+    let across = null; const crosswise = () => { if (across) return across; const at = new Int32Array(neck.length).fill(-1); for (let i = 0; i < X.sv.length; i++) if (X.pan[i] < 5) at[X.sv[i]] = i; const f = (a, n) => Float32Array.from({ length: n }, (_, e) => { const i = at[a[2 * e]], j = at[a[2 * e + 1]]; if (i < 0 || j < 0 || X.pan[i] !== X.pan[j]) return 1; const x = X.uv[2 * i] - X.uv[2 * j], y = X.uv[2 * i + 1] - X.uv[2 * j + 1]; return 1 - .15 * x * x / (x * x + y * y || 1); }); return across = [f(X.si, X.sl.length), f(X.bi, X.bl.length)]; };
+    const key = (under, press, pose) => JSON.stringify([me, G.slim ? 1 : 0, G.tuck || 0, under.map(u => u.id + u.ver), press ? Array.from(press).reduce((a, b, i) => (a * 31 + b * (i + 1)) % 1e9, 7) : 0, pose]);
+    G.key = JSON.stringify([fresh(id), 0, 0, [], 0, pose0]);
     G.warm = () => { if (!w) start(); };
     G.settle = async (under, press, pose, frames) => {
       const k = key(under, press, pose); if (k === G.key && G.resting && !frames) return true; const was = G.press; G.press = press || inert; if (k !== G.key) G.ver++; G.key = k; const my = ++gen; G.resting = false; done?.(false); done = null;
       await Promise.all([move(pose0), move(pose)]); if (my !== gen) return false; if (!w) start();
-      const msg = { ...how(), gen, frames: frames || (me.down.join() !== wore ? 250 : 190), press: G.press, under: under.map(u => u.sheet(u.press, u.p, o.zip)) }; G.under = msg.under.map(u => ({ p: u.p, skip: u.skip })); wore = me.down.join(); if (pose !== pose0) { pose0 = pose; Object.assign(msg, figure(pose), { Wr: ARM[pose] }); } if (placed) { await move(placed.pose); if (my !== gen) return false; msg.set = { ...placed, ...figure(placed.pose), Wr: ARM[placed.pose] }; if (!msg.B) Object.assign(msg, figure(pose), { Wr: ARM[pose] }); placed = null; } w.postMessage(msg);
+      const msg = { ...how(), gen, frames: frames || (me.down.join() !== wore ? 250 : G.beneath && G.was === JSON.stringify(me) ? 110 : 190), press: G.press, ...(o.big ? { slim: !!G.slim, across: G.slim ? crosswise() : null } : {}), under: under.map(u => u.sheet(u.press, u.p, o.zip)) }; G.under = msg.under.map(u => ({ p: u.p, skip: u.skip })); wore = me.down.join(); G.was = JSON.stringify(me); if (pose !== pose0) { pose0 = pose; Object.assign(msg, figure(pose), { Wr: ARM[pose] }); } if (placed) { await move(placed.pose); if (my !== gen) return false; msg.set = { ...placed, ...figure(placed.pose), Wr: ARM[placed.pose] }; if (!msg.B) Object.assign(msg, figure(pose), { Wr: ARM[pose] }); placed = null; } w.postMessage(msg);
       return new Promise(ok => { done = ok; }); };
     // wear a drape worked out earlier; the cloth itself catches up when something changes
     G.tk = () => tk; let placed = null;
-    G.place = (p, t, pose) => { ++gen; done?.(false); done = null; G.next = null; G.p = p; tk = t; G.ver++; G.zipAt = o.zip ? stops(me) : 0; const a = S.g.attributes.tk; a.array.set(S.scalar(soften(tk))); a.needsUpdate = true; G.move = null; placed = { p, pose, ...how() }; wore = me.down.join(); G.step(true); };
+    G.place = (p, t, pose) => { ++gen; done?.(false); done = null; G.next = null; G.p = p; tk = t; G.ver++; G.was = JSON.stringify(me); G.zipAt = o.zip ? stops(me) : 0; const a = S.g.attributes.tk; a.array.set(S.scalar(soften(tk))); a.needsUpdate = true; G.move = null; placed = { p, pose, ...how() }; wore = me.down.join(); G.step(true); };
     G.adopt = (under, press, pose) => { G.press = press || inert; G.key = key(under, press, pose); G.under = under.map(u => ({ p: u.p, skip: u.sheet(u.press, u.p, o.zip).skip })); G.resting = true; };
     G.press = inert; G.under = []; G.cls = new Uint8Array(neck.length); for (let i = 0; i < X.sv.length; i++) { const q = X.pan[i]; if (neck[X.sv[i]]) G.cls[X.sv[i]] = 3; else if (q > 2) G.cls[X.sv[i]] = 2 - q % 2; }
     { const d = new Float32Array(neck.length).fill(1); for (let i = 0; i < X.sv.length; i++) if (X.pan[i] < 3 && G.cls[X.sv[i]] % 3) d[X.sv[i]] = 0; for (let q = 0; q < 6; q++) for (let e = 0; e < X.sl.length; e++) { const a = X.si[2 * e], b = X.si[2 * e + 1], l = X.sl[e]; if (d[a] > d[b] + l) d[a] = d[b] + l; else if (d[b] > d[a] + l) d[b] = d[a] + l; } G.cls.forEach((c, i) => { if (d[i] < .055) G.cls[i] = 3; }); }      // around the armhole anything goes
@@ -447,6 +705,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     G.shown = () => { const p = G.p, m = G.move; if (!m) return p; const o = new Float32Array(p.length); for (let i = 0; i < o.length; i++) o[i] = p[i] + m[i]; return o; };
     G.step = again => { if (!G.next && !again) return false; if (G.next) G.p = G.next; const p = G.shown(); S.update(p, gone(p)); setButtons(); setTag(); G.next = null; return true; };
     S.update(X.pos, gone(X.pos)); setButtons(); setTag();
+    if (X.dn) { const f = fresh(id); G.place(Float32Array.from(X.dn), new Float32Array(neck.length), pose0); placed = { p: G.p, pose: pose0, open: V.map((_, i) => !!f.open[i]), tuck: f.tuck, down: f.down, cuff: f.cuff, V }; wore = f.down.join(); }      // sleeves down, worked out earlier
     for (const m of G.parts) m.visible = false;      // shown by dress(): it may arrive after the outfit has changed again
     return tops[id] = G; };
 
@@ -479,7 +738,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const cam0 = new THREE.Camera;
   const back = quad('varying vec2 v;uniform sampler2D t;uniform sampler2D w;uniform vec4 r,q;uniform float a;void main(){vec2 R=r.xy+v*r.zw;R.y=abs(R.y);vec3 c=texture2D(t,clamp(R,.001,.999)).rgb;vec2 p=q.xy+v*q.zw;float k=p.x>0.&&p.x<1.&&p.y>0.&&p.y<1.?texture2D(w,p).r:0.;gl_FragColor=vec4(mix(c,vec3(.105,.050,.016),k*a),1.);}', { t: { value: room }, r: { value: new THREE.Vector4 }, w: { value: null }, q: { value: new THREE.Vector4 }, a: { value: 0 } });
   const words = {}, word = t => words[t] ||= (() => { const c = document.createElement('canvas'), g = c.getContext('2d'), f = '700 300px -apple-system,BlinkMacSystemFont,"SF Pro Display",Inter,"Helvetica Neue",system-ui,sans-serif'; g.font = f; g.letterSpacing = '-16px'; c.width = Math.ceil(g.measureText(t).width) + 24; c.height = 330; g.font = f; g.letterSpacing = '-16px'; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, 330); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.fillText(t, 12, 258); const x = new THREE.CanvasTexture(c); x.generateMipmaps = false; x.minFilter = THREE.LinearFilter; x.asp = c.width / 330; return x; })(), shot = { bg: null };
-  const copy = quad('varying vec2 v;uniform sampler2D t;uniform float a;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,a);}', { t: { value: null }, a: { value: 1 } }, { transparent: true });
+  const copy = quad('varying vec2 v;uniform sampler2D t;uniform float a;void main(){vec3 c=texture2D(t,v).rgb;bool ok=c.r>=0.&&c.r<1e3&&c.g>=0.&&c.g<1e3&&c.b>=0.&&c.b<1e3;gl_FragColor=vec4(ok?c:vec3(.4),a);}', { t: { value: null }, a: { value: 1 } }, { transparent: true });
   const show = quad('varying vec2 v;uniform sampler2D t;void main(){vec3 c=max(texture2D(t,v).rgb,0.);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));float n=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);gl_FragColor=vec4(c+(n-.5)/255.,1.);}', { t: { value: null } });
   let rt, acc, W = 0, H = 0; const cam = new THREE.PerspectiveCamera(25.2, 1, 1, 12); cam.position.set(0, 1.02, 5.6); cam.lookAt(0, .92, 0);
   const VH = 2 * 5.6 * Math.tan(25.2 * Math.PI / 360);
@@ -513,21 +772,24 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   function hide() {
     const L = stack(), body = L.length > 1 && field(posed()), deep = L.map((g, i) => i ? g.depth() : null), out = [];
     for (let i = L.length - 1; i >= 0; i--) { const g = L[i], m = new Uint8Array(g.neck.length), mv = i < L.length - 1 ? new Float32Array(g.p.length) : null;
-      for (const o of out) { if (o.zip) g.cls.forEach((c, k) => { if (c % 3) m[k] = 1; }); covered(g.p, o.p, o.d, m, o.zip ? .05 : .03, .05, o.n, null, g.cls, o.k); covered(g.p, o.p, o.c, m, .012, .025, null, g.neck); covered(g.p, o.p, o.e, m, .008, .03, o.n, g.neck); tuckIn(g.p, mv, o.p, o.n, o.d, body, g.cls, o.k); }
+      for (const o of out) { if (o.zip) g.cls.forEach((c, k) => { if (c % 3) m[k] = 1; }); { const k = (w, only) => covered(g.p, o.p, o.d, m, w, .05, o.n, only, g.cls, o.k); if (o.zip) k(.05, null); else if (g.plain) { const c = Uint8Array.from(g.cls, (_, q) => +(Math.abs(g.p[3 * q]) < .11 && g.p[3 * q + 2] > 0)); k(.052, c); k(.03, c.map(q => 1 - q)); } else k(.03, null); } covered(g.p, o.p, o.c, m, .012, .025, null, g.neck); covered(g.p, o.p, o.e, m, .008, .03, o.n, g.neck); tuckIn(g.p, mv, o.p, o.n, o.d, body, g.cls, o.k); }
       const had = g.move; g.move = mv; if (mv || had) g.step(true); if (mv || g.was) g.cover(m); g.was = !!mv;
       if (i) { const p = g.shown(), d = deep[i], c = Float32Array.from(d, (x, k) => g.neck[k] ? g.rim[k] : -1); out.push({ zip: g.zip, p, d, c, k: g.cls, e: d.map((x, k) => g.neck[k] && g.rim[k] >= 0 ? -1 : x), n: outward(p, g.sheet(null, p).n, body, g.cls, g.neck) }); } }
     moved = 0; dirty();
   }
   // every layer drapes over the ones beneath at the same time; one that started from an old shape gets a short second go
   const shifted = (a, b, skip) => { let m = 0, n = 0; for (let i = 0; i < a.length; i += 3) if (!skip[i / 3]) { n++; if ((a[i] - b[i]) ** 2 + (a[i + 1] - b[i + 1]) ** 2 + (a[i + 2] - b[i + 2]) ** 2 > 9e-6) m++; } return m > n * .04; };
-  const drapes = new Map, tag_ = () => sign(outfit);      // outfits already draped
+  const drapes = new Map, tag_ = () => sign({ ...outfit, belt: '' });      // outfits already draped
   async function settle(frames, ready) {
     const me = ++run, L = stack(), pose = posed(); tidy = 1;
     let tuck = [0, 0, 0, 0]; for (let i = L.length - 1; i >= 0; i--) { const t = outfit.worn[L[i].id].tuck, all = t.map((x, q) => +(x || tuck[q])); L[i].tuck = all.some((x, q) => +x !== +t[q]) ? all : null; tuck = all; }
     if (ready) { L.forEach((g, i) => g.place(ready[i].p, ready[i].t, pose)); }
-    const deep = L.map((g, i) => i ? g.depth() : null), press = L.map((g, i) => { if (i === L.length - 1) return null; const m = new Uint8Array(g.neck.length); for (let j = i + 1; j < L.length; j++) covered(g.p, L[j].p, deep[j], m); g.neck.forEach((x, k) => { if (x) m[k] = 0; }); return m; });
+    const deep = L.map((g, i) => i ? g.depth() : null), press = L.map((g, i) => { if (i === L.length - 1) return null; const m = new Uint8Array(g.neck.length); for (let j = i + 1; j < L.length; j++) covered(g.p, L[j].p, deep[j], m); g.neck.forEach((x, k) => { if (x) m[k] = 0; });
+      for (let j = i + 1; j < L.length; j++) if (L[j].knit) { const o = L[j]; let low = 9; for (let k = 0; k < o.cls.length; k++) if (!o.cls[k] && o.p[3 * k + 1] < low) low = o.p[3 * k + 1]; for (let k = 0; k < m.length; k++) if (!m[k] && !g.cls[k] && g.p[3 * k + 1] > low - .005 && g.p[3 * k + 1] < low + .075) m[k] = 2; }      // a ribbed hem holds the cloth beneath it flat
+      return m; });
     if (ready) { L.forEach((g, i) => g.adopt(L.slice(0, i), press[i], pose)); tidy = 2; return; }
-    let ok = await Promise.all(L.map((g, i) => g.settle(L.slice(0, i), press[i], pose, frames)));
+    let ok = []; for (let i = 0; i < L.length && me === run; i++) { L[i].beneath = i < L.length - 1; L[i].slim = !!TOPS[L[i].id].big && L.slice(i + 1).some(g => !TOPS[g.id].last && !TOPS[g.id].big); ok[i] = await L[i].settle(L.slice(0, i), press[i], pose, frames); if (!ok[i]) break; if (L[i].next) L[i].p = L[i].next; }      // from the inside out: a layer goes over cloth that already lies flat
+    if (me !== run) return;
     for (let pass = 0; pass < 2 && me === run && ok.every(Boolean); pass++) { const again = L.map((g, i) => g.under.some((u, k) => shifted(u.p, L[k].p, u.skip)) && g.settle(L.slice(0, i), press[i], pose, 80)); if (!again.some(Boolean)) break; ok = await Promise.all(again.map(x => x || true)); }
     if (me === run) { tidy = 2; if (ok.every(Boolean)) { const k = tag_(); drapes.delete(k); drapes.set(k, L.map(g => ({ p: g.next || g.p, t: g.tk() || new Float32Array(g.neck.length) }))); if (drapes.size > 14) drapes.delete(drapes.keys().next().value); } }
   }
@@ -539,31 +801,31 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     const up = G.knit ? 'Pushed' : 'Rolled';
     [...$('arms').children].forEach((b, i) => { const k = i % 2, t = b.querySelector('b'); if (i < 2) { b.setAttribute('aria-pressed', state.down[k]); t.textContent = state.down[k] ? 'down' : 'up'; b.setAttribute('aria-label', `${k ? 'Right' : 'Left'} sleeve ${state.down[k] ? 'down' : up.toLowerCase() + ' up'}`); } else { b.hidden = G.knit || !state.down[k]; b.setAttribute('aria-pressed', state.down[k] && state.cuff[k]); b.setAttribute('aria-label', `${k ? 'Right' : 'Left'} cuff ${state.cuff[k] ? 'buttoned' : 'undone'}`); } });
     for (const b of $('roll').children) { b.setAttribute('aria-pressed', state.down.every(d => +d === +b.dataset.d)); b.setAttribute('aria-label', +b.dataset.d ? 'Both sleeves down' : `Both sleeves ${up.toLowerCase()} up`); }
-    const zip = G.zip, open = state.open.filter(Boolean).length; $('panel').classList.toggle('zip', !!zip); $('fast').textContent = $('tabs').firstElementChild.textContent = zip ? 'Zip' : 'Buttons'; $('whom').textContent = TOPS[outfit.pick].short; $('count').textContent = zip ? '' : open ? `${state.open.length - open} of ${state.open.length} fastened` : 'All fastened'; if (zip) { if (/[st]/.test($('panel').dataset.tab)) tab('b'); $('slide').value = 12 - Math.max(1, open); for (const b of $('zip').children) b.setAttribute('aria-pressed', +b.dataset.z === Math.max(1, open)); }
+    const zip = G.zip, open = state.open.filter(Boolean).length; $('panel').classList.toggle('zip', !!zip); $('panel').classList.toggle('plain', !!G.plain); if (G.plain && /[bs]/.test($('panel').dataset.tab)) tab('t'); $('fast').textContent = $('tabs').firstElementChild.textContent = zip ? 'Zip' : 'Buttons'; $('whom').textContent = TOPS[outfit.pick].short; $('count').textContent = zip ? '' : open ? `${state.open.length - open} of ${state.open.length} fastened` : 'All fastened'; if (zip) { if (/[st]/.test($('panel').dataset.tab)) tab('b'); $('slide').value = 12 - Math.max(1, open); for (const b of $('zip').children) b.setAttribute('aria-pressed', +b.dataset.z === Math.max(1, open)); }
     [...$('btns').children].forEach((b, i) => b.setAttribute('aria-pressed', !state.open[i])); $('all').textContent = state.open.every(Boolean) ? 'Fasten all' : 'Undo all';
     [...$('sides').children].forEach((b, i) => { b.setAttribute('aria-pressed', !!state.tuck[i]); b.setAttribute('aria-label', `${sides[i]} ${state.tuck[i] ? 'tucked in' : 'out'}`); });
     for (const b of $('tuck').children) b.setAttribute('aria-pressed', b.dataset.t === state.tuck.join(''));
     const T = state.tuck, t = T.every(Boolean) ? 'tucked in all round' : T.join('') === '1000' ? 'front tucked in' : T.some(Boolean) ? 'partly tucked in' : 'worn loose', d = state.down;
-    how = zip ? open >= 12 ? 'Worn open' : open < 2 ? 'Zipped up' : 'Partly zipped' : (d[0] !== d[1] ? 'One sleeve ' + up.toLowerCase() + ' up' : d[0] ? 'Sleeves down' : 'Sleeves ' + up.toLowerCase() + ' up') + ', ' + t; pose(); dirty();
+    how = G.plain ? t[0].toUpperCase() + t.slice(1) : zip ? open >= 12 ? 'Worn open' : open < 2 ? 'Zipped up' : 'Partly zipped' : (d[0] !== d[1] ? 'One sleeve ' + up.toLowerCase() + ' up' : d[0] ? 'Sleeves down' : 'Sleeves ' + up.toLowerCase() + ' up') + ', ' + t; pose(); dirty();
     list();
   }
   // ---------- the three sections: Try on, Suggested, Wardrobe
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, CROSS = svg('M7 7l10 10M17 7L7 17'), LEFT = svg('M15 5l-7 7 7 7'), RIGHT = svg('M9 5l7 7-7 7'), PLUS = svg('M12 5v14M5 12h14'), STACK = svg('M12 4l8.500 4.300L12 12.600 3.500 8.300zM4 12.300l8 4.100 8-4.100M4 16.200l8 4.100 8-4.100'), NAMES = ['Top', 'Layer', 'Outer'];
-  let view = 'try', at = 0, mode = 'cards', shelf = 'ideas', idea = 0, mine = null, kept = [];       // at: 0, 1, 2 (which top), legs, feet or order
+  let view = 'try', at = 0, mode = 'cards', shelf = 'work', idea = 0, mine = null, kept = [];       // at: 0, 1, 2 (which top), legs, feet or order
   try { const s = JSON.parse(localStorage.getItem('wardrobe3d-looks')); if (Array.isArray(s)) kept = s.map(l => TROUSERS[l?.bottom] ? l : { ...l, bottom: 'jeans' }).filter(l => l?.tops?.length && l.tops.every(k => TOPS[k]) && TROUSERS[l.bottom] && SHOES[l.shoes]); } catch {}
-  waiting = () => mine; const small = () => innerWidth <= 1000 || innerWidth < innerHeight, look1 = () => (shelf === 'ideas' ? LOOKS : kept)[idea];
-  const dup = o => JSON.parse(JSON.stringify(o)), sign = o => [...o.tops, o.bottom, o.shoes, ...o.tops.map(k => JSON.stringify(o.worn[k]))].join('|');
-  const full = l => ({ tops: l.tops, bottom: l.bottom, shoes: l.shoes || 'loafer', worn: Object.fromEntries(l.tops.map(k => { const f = fresh(k), w = l.worn?.[k] || {}; return [k, { ...f, ...w, open: (w.open || f.open).map(Boolean), tuck: [...(w.tuck || f.tuck)], down: (w.down || f.down).map(Boolean) }]; })) });
-  const put = (o, bake) => { for (const k of o.tops) Object.assign(outfit.worn[k], dup(o.worn[k])); return dress(o.tops, o.bottom, o.shoes, bake); };
+  waiting = () => mine; const small = () => innerWidth <= 1000 || innerWidth < innerHeight, rack = () => shelf === 'saved' ? kept : LOOKS.filter(l => l.for === shelf), look1 = () => rack()[idea], nth = d => { const r = rack(); return LOOKS.indexOf(r[(idea + d) % r.length]); };      // Suggested: one rack per occasion, and what was saved
+  const dup = o => JSON.parse(JSON.stringify(o)), sign = o => [...o.tops, o.bottom, o.shoes, ...o.tops.map(k => JSON.stringify(o.worn[k])), ...(o.belt ? [o.belt] : [])].join('|');
+  const full = l => ({ tops: l.tops, bottom: l.bottom, shoes: l.shoes || 'loafer', belt: BELTS[l.belt] ? l.belt : '', worn: Object.fromEntries(l.tops.map(k => { const f = fresh(k), w = l.worn?.[k] || {}; return [k, { ...f, ...w, open: (w.open || f.open).map(Boolean), tuck: [...(w.tuck || f.tuck)], down: (w.down || f.down).map(Boolean) }]; })) });
+  const put = (o, bake) => { for (const k of o.tops) Object.assign(outfit.worn[k], dup(o.worn[k])); return dress(o.tops, o.bottom, o.shoes, bake, o.belt || ''); };
   const found = o => kept.findIndex(l => sign(full(l)) === sign(o)), store = () => { try { localStorage.setItem('wardrobe3d-looks', JSON.stringify(kept)); } catch {} };
   function heart(o, name) {                          // keep a look, or let it go again
-    const i = found(o); if (i >= 0) kept.splice(i, 1); else { let n = 1; while (kept.some(l => l.name === 'My look ' + n)) n++; kept.push({ name: name || 'My look ' + n, tops: [...o.tops], bottom: o.bottom, shoes: o.shoes, worn: dup(Object.fromEntries(o.tops.map(k => [k, o.worn[k]]))) }); }
+    const i = found(o); if (i >= 0) kept.splice(i, 1); else { let n = 1; while (kept.some(l => l.name === 'My look ' + n)) n++; kept.push({ name: name || 'My look ' + n, tops: [...o.tops], bottom: o.bottom, shoes: o.shoes, ...(o.belt ? { belt: o.belt } : {}), worn: dup(Object.fromEntries(o.tops.map(k => [k, o.worn[k]]))) }); }
     store(); say(i >= 0 ? 'Removed from Saved' : 'Saved. Find it under Suggested'); return i < 0;
   }
   let hush = 0; const say = (t, ms = 2600) => { $('toast').textContent = t; $('toast').classList.add('on'); clearTimeout(hush); hush = setTimeout(() => $('toast').classList.remove('on'), ms); };
   const fill = (el, html) => { if (el.dataset.html === html) return; const f = el.contains(document.activeElement) && document.activeElement.dataset.f; el.innerHTML = html; el.dataset.html = html; if (f) (el.querySelector(`[data-f="${f}"]:not(:disabled)`) || el.querySelector('button:not(:disabled)'))?.focus({ preventScroll: true }); };
-  const slotNow = () => typeof at === 'number' ? outfit.tops[at] : at === 'legs' ? outfit.bottom : at === 'feet' ? outfit.shoes : '';
-  const piece = k => TOPS[k] || TROUSERS[k] || SHOES[k];
+  const slotNow = () => typeof at === 'number' ? outfit.tops[at] : at === 'legs' ? outfit.bottom : at === 'feet' ? outfit.shoes : at === 'belt' ? outfit.belt : '';
+  const piece = k => TOPS[k] || TROUSERS[k] || SHOES[k] || BELTS[k];
 
   function list() {                                  // redraw whatever section is open
     const T = outfit.tops, n = T.length; document.body.dataset.view = view; document.body.dataset.mode = at === 'order' ? 'order' : mode; document.body.dataset.at = at;
@@ -573,20 +835,24 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const title = (a, b) => { $('name').textContent = a; $('with').textContent = b; }, saved_ = on => { for (const b of [$('save'), $('save2')]) { b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', on ? 'Remove this look from Saved' : 'Save this look'); b.querySelector('span').textContent = on ? 'Saved' : 'Save'; } };
   function tryOn(T, n) {
     if (typeof at === 'number' && at > n) at = n; const sortable = T.filter(k => !TOPS[k].last).length > 1; if (at === 'order' && !sortable) { at = 0; document.body.dataset.mode = mode; document.body.dataset.at = at; }
-    const top = typeof at === 'number', k = slotNow(), S = [...T.map((x, i) => [i, NAMES[i], x]), ...(n < MOST ? [[n, 'Add layer']] : []), ['legs', 'Trousers', outfit.bottom], ['feet', 'Shoes', outfit.shoes], ...(sortable ? [['order', 'Order']] : [])];
-    fill($('slots'), S.map(([s, x, k]) => `<button data-s="${s}" data-f="${s}" aria-pressed="${s === at}" aria-label="${k ? x + ': ' + piece(k).name + '. Change it' : s === 'order' ? 'Order of the layers' : 'Add a layer'}"${k ? '' : ` class="${s === 'order' ? 'seq' : 'add'}"`}><i>${k ? `<img src="th_${k}.webp" alt="" draggable="false">` : s === 'order' ? STACK : PLUS}</i><b>${x}</b></button>`).join('')); if (small()) $('slots').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const top = typeof at === 'number', k = slotNow(), S = [...T.map((x, i) => [i, NAMES[i], x]), ...(n < MOST ? [[n, 'Add layer']] : []), ['legs', 'Trousers', outfit.bottom], ['belt', outfit.belt ? 'Belt' : 'Add belt', outfit.belt], ['feet', 'Shoes', outfit.shoes], ...(sortable ? [['order', 'Order']] : [])];
+    fill($('slots'), S.map(([s, x, k]) => `<button data-s="${s}" data-f="${s}" aria-pressed="${s === at}" aria-label="${k ? x + ': ' + piece(k).name + '. Change it' : s === 'order' ? 'Order of the layers' : s === 'belt' ? 'Add a belt' : 'Add a layer'}"${k ? '' : ` class="${s === 'order' ? 'seq' : 'add'}"`}><i>${k ? `<img src="th_${k}.webp" alt="" draggable="false">` : s === 'order' ? STACK : PLUS}</i><b>${x}</b></button>`).join('')); if (small()) $('slots').querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     if (top && k && outfit.pick !== k && tops[k]) return choose(k);      // words and controls always belong to the slot that is open
     const wearing = top && k; $('panel').classList.toggle('bare', !wearing); if (!wearing && mode === 'wear') { mode = 'cards'; styling(false); document.body.dataset.mode = at === 'order' ? 'order' : mode; } $('adjust').setAttribute('aria-pressed', mode === 'wear');
-    const o = k && piece(k); title(o ? o.name : at === 'order' ? 'Layer order' : 'Add a layer', wearing ? how : o ? o.note : at === 'order' ? 'Left is underneath, right is on top' : 'Pick what goes over it');
+    const o = k && piece(k); title(o ? o.name : at === 'order' ? 'Layer order' : at === 'belt' ? 'Add a belt' : 'Add a layer', wearing ? how : o ? o.note : at === 'order' ? 'Left is underneath, right is on top' : at === 'belt' ? 'It goes through the loops of your trousers' : 'Pick what goes over it'); hint();
     $('save').hidden = false; saved_(found(outfit) >= 0);
     if (at === 'order') order_(T, n); else cards();
   }
+  // the belt: say why it cannot be seen, and offer the way out
+  function hint() {
+    const b = $('tip'), on = view === 'try' && at === 'belt' && outfit.belt, none = on && !loopsOf(outfit.bottom), loose = on && !none && seen < .5 && outfit.tops.some(k => !TOPS[k].last && outfit.worn[k].tuck.some(x => !x)); b.hidden = !(none || loose); b.disabled = !!none; b.textContent = none ? 'These trousers have no belt loops' : 'Tuck in to show the belt'; }
+  $('tip').onclick = () => { for (const k of outfit.tops) if (!TOPS[k].last) outfit.worn[k].tuck = [1, 1, 1, 1]; wear(); };
   // ---------- cards to swipe: the piece being worn is in the middle
   let deck = [], pos = 0, goal = 0, spin = 0, swipe = null, late = 0, sig = '';
   const cards = () => {
-    const top = typeof at === 'number', L = top ? TOPS : at === 'legs' ? TROUSERS : SHOES, now = slotNow() || 'none';
-    const ids = [...(top && at > 0 ? ['none'] : []), ...Object.keys(L).filter(k => !top || k === now || !outfit.tops.includes(k))], s = at + (now === 'none') + ids.join(); $('deck').setAttribute('aria-label', top ? NAMES[at] + ', choose a top' : at === 'legs' ? 'Trousers' : 'Shoes');
-    if (s !== sig) { sig = s; deck = ids; $('deck').innerHTML = ids.map(k => k === 'none' ? `<button class="card glass none" data-k="none"><i>${svg('M5.600 5.600l12.800 12.800M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z')}</i><b>${now === 'none' ? 'No layer' : 'Take off'}</b></button>` : `<button class="card glass" data-k="${k}" aria-label="${L[k].name}"><img src="th_${k}.webp" alt="" draggable="false"><b>${L[k].short}</b></button>`).join(''); pos = goal = ids.indexOf(now); }
+    const top = typeof at === 'number', L = top ? TOPS : at === 'legs' ? TROUSERS : at === 'belt' ? BELTS : SHOES, now = slotNow() || 'none';
+    const ids = [...(top && at > 0 || at === 'belt' ? ['none'] : []), ...Object.keys(L).filter(k => !top || k === now || !outfit.tops.includes(k))], s = at + (now === 'none') + ids.join(); $('deck').setAttribute('aria-label', top ? NAMES[at] + ', choose a top' : at === 'legs' ? 'Trousers' : at === 'belt' ? 'Belt' : 'Shoes');
+    if (s !== sig) { sig = s; deck = ids; $('deck').innerHTML = ids.map(k => k === 'none' ? `<button class="card glass none" data-k="none"><i>${svg('M5.600 5.600l12.800 12.800M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z')}</i><b>${at === 'belt' ? 'No belt' : now === 'none' ? 'No layer' : 'Take off'}</b></button>` : `<button class="card glass" data-k="${k}" aria-label="${L[k].name}"><img src="th_${k}.webp" alt="" draggable="false"><b>${L[k].short}</b></button>`).join(''); pos = goal = ids.indexOf(now); }
     else if (!swipe && !late) goal = close_(ids.indexOf(now));
     lay();
   };
@@ -598,11 +864,13 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
       const two = n === 2;                      // only two to choose from: one either side, the worn one marked
       const x = two ? (i - .5) * (sm ? 108 : 2 * g1) : sm ? d * 108 : s * (a < 1 ? g1 * (.55 + .45 * a) : g1 + (a - 1) * g2), k = sm || two ? 1 : a < 1 ? .8 + .2 * a : 1 - Math.min(2, a - 1) * .2, o = two ? 1 : far * (sm ? 1 : Math.min(1, Math.max(0, (a - .35) * 2)) * Math.min(1, Math.max(0, (g2 > 90 ? 2.7 : 1.7) - a) * 2)); e.style.transform = `translate(${x}px,0) scale(${k})`; e.style.opacity = o; e.style.zIndex = 9 - Math.round(a * 2);
       const seen = o > .3 && (sm ? Math.abs(x) < W / 2 : two || i !== cur); e.style.pointerEvents = seen ? '' : 'none'; e.tabIndex = seen ? 0 : -1; e.setAttribute('aria-hidden', !seen); e.setAttribute('aria-pressed', i === cur); });
+    for (const b of document.querySelectorAll('.nudge')) { b.hidden = sm || n <= (g2 > 90 ? 5 : 3); b.style.transform = `translateX(${b.dataset.step * (g1 + g2 + 100)}px)`; }
     if (pos !== goal && !swipe) spin = requestAnimationFrame(lay);
   }
   const turnTo = (i, wait = 420) => { goal = loops() ? i : Math.max(0, Math.min(deck.length - 1, i)); lay(); clearTimeout(late); late = setTimeout(() => { late = 0; const k = deck[mod(goal)]; if (k !== (slotNow() || 'none')) put_(k); }, wait); };      // several quick swipes only change the clothes once
+  for (const b of document.querySelectorAll('.nudge')) b.onclick = () => turnTo(goal + +b.dataset.step);
   function put_(k) {
-    if (at === 'legs') return dress(outfit.tops, k); if (at === 'feet') return dress(outfit.tops, outfit.bottom, k);
+    if (at === 'legs') return dress(outfit.tops, k); if (at === 'feet') return dress(outfit.tops, outfit.bottom, k); if (at === 'belt') return dress(outfit.tops, outfit.bottom, outfit.shoes, null, k === 'none' ? '' : k);
     const t = [...outfit.tops]; if (k === 'none') t.splice(at, 1); else t[at] = k; return change(t, k);
   }
   const change = async (t, k) => { t = order(t.filter(Boolean)); if (!t.length) return; if (k && t.includes(k)) outfit.pick = k; const top = typeof at === 'number'; if (top && k !== 'none') at = Math.max(0, t.indexOf(k)); await dress(t, outfit.bottom); };
@@ -624,18 +892,21 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
 
   // ---------- suggested looks
   function suggested(T) {
-    const L = shelf === 'ideas' ? LOOKS : kept, l = L[idea], none = !l; for (const b of $('shelf').children) b.setAttribute('aria-pressed', b.dataset.h === shelf); $('saved').textContent = kept.length ? `Saved ${kept.length}` : 'Saved';
+    const L = rack(), l = L[idea], none = !l; for (const b of $('shelf').children) b.setAttribute('aria-pressed', b.dataset.h === shelf); $('saved').textContent = kept.length ? `Saved ${kept.length}` : 'Saved';
     fill($('segs'), L.map((x, i) => `<i${i === idea ? ' class="on"' : ''}></i>`).join('')); for (const b of $('prog').querySelectorAll('[data-go]')) b.disabled = L.length < 2; $('ideas').hidden = none; $('lookbar').classList.toggle('empty', none); $('save').hidden = none;
     if (none) { title('Nothing saved yet', 'Save a look here or in Try on and it will be kept.'); return; }
     const o = full(l), on = found(o) >= 0; title(l.name, l.why || 'Saved by you');
-    fill($('tiles'), [...[...o.tops].reverse().map((k, i) => [k, o.tops.length < 2 ? 'Top' : i === 0 ? 'Outer layer' : i === o.tops.length - 1 ? 'Top' : 'Layer']), [o.bottom, 'Trousers'], [o.shoes, 'Shoes']].map(([k, x]) => `<button class="tile" data-k="${k}" data-f="${k}" title="${piece(k).name}" aria-label="${x}: ${piece(k).name}. Change it in Try on"><img src="th_${k}.webp" alt=""><span><small>${x}</small><b>${piece(k).name}</b></span></button>`).join(''));
+    fill($('tiles'), [...[...o.tops].reverse().map((k, i) => [k, o.tops.length < 2 ? 'Top' : i === 0 ? 'Outer layer' : i === o.tops.length - 1 ? 'Top' : 'Layer']), [o.bottom, 'Trousers'], ...(o.belt ? [[o.belt, 'Belt']] : []), [o.shoes, 'Shoes']].map(([k, x]) => `<button class="tile" data-k="${k}" data-f="${k}" title="${piece(k).name}" aria-label="${x}: ${piece(k).name}. Change it in Try on"><img src="th_${k}.webp" alt=""><span><small>${x}</small><b>${piece(k).name}</b></span></button>`).join(''));
     $('hold').textContent = on ? 'Saved' : 'Save'; $('hold').setAttribute('aria-pressed', on); saved_(on);
   }
-  const stored = i => files['look-' + i] ? file('look-' + i) : file('look-' + i, 9e4), baked = i => stored(i).then(F => F.sig === sign(full(LOOKS[i])) ? LOOKS[i].tops.map((k, j) => ({ p: Float32Array.from(F.A['p' + j]), t: Float32Array.from(F.A['t' + j]) })) : null).catch(() => null);
-  const show_u = () => { const l = look1(); list(); if (l) { if (shelf === 'ideas') setTimeout(() => stored((idea + 1) % LOOKS.length).catch(() => {}), 1200); return put(full(l), shelf === 'ideas' ? baked(idea) : null); } dirty(); };
-  const step_ = d => { const n = (shelf === 'ideas' ? LOOKS : kept).length; if (n) { idea = (idea + d + n) % n; show_u(); } };
+  const bare = i => LOOKS[i].tops.length < 2 && !LOOKS[i].worn, asis = k => file(TOPS[k].file, 2.7e5).then(D => [{ p: Float32Array.from(D.A.dn || D.A.pos), t: new Float32Array(D.A.pos.length / 3) }]);      // one top worn the usual way needs no drape of its own
+  // the same cuts worn the same way in a suggestion: use its finished drape
+  const twin = T => { const i = T.length < 2 ? -1 : LOOKS.findIndex(l => { if (l.tops.length !== T.length) return false; const f = full(l).worn; return T.every((k, j) => TOPS[k].file === TOPS[l.tops[j]].file && JSON.stringify(f[l.tops[j]]) === JSON.stringify(outfit.worn[k])); }); return i < 0 ? null : baked(i); };
+  const stored = i => bare(i) ? asis(LOOKS[i].tops[0]) : files['look-' + i] ? file('look-' + i) : file('look-' + i, 9e4), baked = i => bare(i) ? stored(i).catch(() => null) : stored(i).then(F => F.sig === sign(full(LOOKS[i])) ? LOOKS[i].tops.map((k, j) => ({ p: Float32Array.from(F.A['p' + j]), t: Float32Array.from(F.A['t' + j]) })) : null).catch(() => null);
+  const show_u = () => { const l = look1(); list(); if (l) { if (shelf !== 'saved') setTimeout(() => shelf !== 'saved' && stored(nth(1)).catch(() => {}), 1200); return put(full(l), shelf !== 'saved' ? baked(nth(0)) : null); } dirty(); };
+  const step_ = d => { const n = rack().length; if (n) { idea = (idea + d + n) % n; show_u(); } };
   $('prog').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.go) step_(+b.dataset.go); else if (b.dataset.h !== shelf) { shelf = b.dataset.h; idea = 0; show_u(); } };
-  const wearLook = k => { const o = full(look1()); mine = null; view = 'try'; at = k ? o.tops.includes(k) ? o.tops.indexOf(k) : TROUSERS[k] ? 'legs' : 'feet' : o.tops.length - 1; mode = 'cards'; outfit.pick = o.tops[typeof at === 'number' ? at : o.tops.length - 1]; use(); put(o, shelf === 'ideas' ? baked(idea) : null); size(); if (at === 'feet') feetView(); };
+  const wearLook = k => { const o = full(look1()); mine = null; view = 'try'; at = k ? o.tops.includes(k) ? o.tops.indexOf(k) : TROUSERS[k] ? 'legs' : BELTS[k] ? 'belt' : 'feet' : o.tops.length - 1; mode = 'cards'; outfit.pick = o.tops[typeof at === 'number' ? at : o.tops.length - 1]; use(); put(o, shelf !== 'saved' ? baked(nth(0)) : null); size(); near_(); };
   $('tiles').onclick = e => { const b = e.target.closest('button'); if (b) wearLook(b.dataset.k); };
   $('take').onclick = () => wearLook();
   $('hold').onclick = () => { const l = look1(), on = heart(full(l), l.name); if (!on && shelf === 'saved') { idea = Math.max(0, Math.min(idea, kept.length - 1)); show_u(); } else list(); };
@@ -643,22 +914,23 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   // ---------- wardrobe: every piece that exists in 3D
   let kind = 'all';
   function closet() {
-    const my = mine || outfit, on = k => my.tops.includes(k) || my.bottom === k || my.shoes === k; for (const b of $('kind').children) b.setAttribute('aria-pressed', b.dataset.q === kind);
-    fill($('grid'), [['tops', TOPS], ['legs', TROUSERS], ['feet', SHOES]].filter(([q]) => kind === 'all' || kind === q).flatMap(([q, L]) => Object.entries(L).map(([k, o]) => `<article><div class="pic"><img src="th_${k}.webp" alt=""></div><h2>${o.name}</h2><p>${o.note}</p><div class="acts">${on(k) ? `<button data-w="${k}" data-f="${k}" aria-label="Wearing the ${o.name.toLowerCase()}. Show it" class="on">Wearing</button>` : (o.last ? '' : `<button data-w="${k}" data-f="${k}" aria-label="Wear the ${o.name.toLowerCase()}">Wear</button>`) + (q === 'tops' ? `<button data-l="${k}" data-f="${k}l" aria-label="Add the ${o.name.toLowerCase()} as a layer">Add layer</button>` : '')}</div></article>`)).join(''));
+    const my = mine || outfit, on = k => my.tops.includes(k) || my.bottom === k || my.shoes === k || my.belt === k; for (const b of $('kind').children) b.setAttribute('aria-pressed', b.dataset.q === kind);
+    fill($('grid'), [['tops', TOPS], ['legs', TROUSERS], ['belt', BELTS], ['feet', SHOES]].filter(([q]) => kind === 'all' || kind === q).flatMap(([q, L]) => Object.entries(L).map(([k, o]) => `<article><div class="pic"><img src="th_${k}.webp" alt=""></div><h2>${o.name}</h2><p>${o.note}</p><div class="acts">${on(k) ? `<button data-w="${k}" data-f="${k}" aria-label="Wearing the ${o.name.toLowerCase()}. Show it" class="on">Wearing</button>` : (o.last ? '' : `<button data-w="${k}" data-f="${k}" aria-label="Wear the ${o.name.toLowerCase()}">Wear</button>`) + (q === 'tops' ? `<button data-l="${k}" data-f="${k}l" aria-label="Add the ${o.name.toLowerCase()} as a layer">Add layer</button>` : '')}</div></article>`)).join(''));
   }
   $('kind').onclick = e => { const b = e.target.closest('button'); if (b) { kind = b.dataset.q; closet(); } };
   $('grid').onclick = async e => { const b = e.target.closest('button'); if (!b) return; const k = b.dataset.w || b.dataset.l, my = mine || dup(outfit); view = 'try'; mode = 'cards'; mine = null; for (const x in my.worn) Object.assign(outfit.worn[x], dup(my.worn[x])); let t = [...my.tops];
-    let bt = my.bottom, sh = my.shoes; if (TROUSERS[k]) { at = 'legs'; bt = k; } else if (SHOES[k]) { at = 'feet'; sh = k; } else { if (!t.includes(k)) { if (b.dataset.l) { if (t.length >= MOST) t.pop(); t.push(k); } else t[0] = k; t = order(t); } at = t.indexOf(k); outfit.pick = k; } list(); size(); await dress(t, bt, sh); if (at === 'feet') feetView(); };
+    let bt = my.bottom, sh = my.shoes, be = my.belt || ''; if (TROUSERS[k]) { at = 'legs'; bt = k; } else if (SHOES[k]) { at = 'feet'; sh = k; } else if (BELTS[k]) { at = 'belt'; be = k; } else { if (!t.includes(k)) { if (b.dataset.l) { if (t.length >= MOST) t.pop(); t.push(k); } else t[0] = k; t = order(t); } at = t.indexOf(k); outfit.pick = k; } list(); size(); await dress(t, bt, sh, null, be); near_(); };
 
   let lent = false;                                  // the figure is wearing a suggested look
   const go_ = v2 => {                                // move between the sections; the outfit in Try on waits there
     if (v2 === view) return; const was = view; if (was === 'try') { mine = dup(outfit); lent = false; } if (v2 === 'looks') lent = true; view = v2; go(0); mode = 'cards'; styling(false);
-    if (v2 === 'looks') show_u(); else if (v2 === 'try') { const o = mine; mine = null; if (o && lent) { outfit.pick = o.pick; for (const x in o.worn) Object.assign(outfit.worn[x], o.worn[x]); list(); dress(o.tops, o.bottom, o.shoes); } else { list(); if (at === 'feet') feetView(); } } else if (was === 'looks') { list(); } else list();
+    if (v2 === 'looks') show_u(); else if (v2 === 'try') { const o = mine; mine = null; if (o && lent) { outfit.pick = o.pick; for (const x in o.worn) Object.assign(outfit.worn[x], o.worn[x]); list(); dress(o.tops, o.bottom, o.shoes, null, o.belt || ''); } else { list(); near_(); } } else if (was === 'looks') { list(); } else list();
     if (v2 === 'closet') $('closet').scrollTop = 0; size(); dirty();
   };
   $('views').onclick = e => { const b = e.target.closest('button'); if (b) go_(b.dataset.v); };
   const feetView = () => small() ? go(-38, 2.9, -1.3) : go(-38, 3, -1.34);
-  const slot = s => { const was = at; at = s; mode = 'cards'; if (typeof s === 'number' && outfit.tops[s]) choose(outfit.tops[s]); styling(false); list(); if (s === 'feet') feetView(); else if (was === 'feet') go(0); if (was === 'feet' || s === 'order' || was === 'order') { size(); dirty(); } };
+  const beltView = () => small() ? go(0, 3.1, -.30) : go(0, 2.8, -.14), near_ = () => at === 'feet' ? feetView() : at === 'belt' && beltView(), CLOSE = s => s === 'feet' || s === 'belt';
+  const slot = s => { const was = at; at = s; mode = 'cards'; if (typeof s === 'number' && outfit.tops[s]) choose(outfit.tops[s]); styling(false); list(); if (CLOSE(s)) near_(); else if (CLOSE(was)) go(0); if (CLOSE(was) || s === 'order' || was === 'order') { size(); dirty(); } };
   $('slots').onclick = e => { const b = e.target.closest('button'); if (b) { const s = b.dataset.s; slot(/\d/.test(s) ? +s : s); } };
   const restyle = on => { if (on && !(typeof at === 'number' && outfit.tops[at])) slot(outfit.tops.length - 1); mode = on ? 'wear' : 'cards'; styling(on); list(); };      // Styling always works: on the outermost top unless another one is picked
   $('adjust').onclick = $('styling').onclick = () => restyle(mode !== 'wear'); $('done').onclick = () => { restyle(false); $('styling').focus({ preventScroll: true }); };
@@ -668,25 +940,25 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
     for (const b of $('look').children) b.setAttribute('aria-pressed', b.dataset.k === outfit.look); keep(); dirty();
   }
   const choose = k => { if (outfit.pick === k) return; outfit.pick = k; use(); paint(); keep(); };
-  const styling = on => { $('panel').classList.toggle('styling', on); $('styling').setAttribute('aria-expanded', on); $('adjust').setAttribute('aria-expanded', on); tab(on ? 'b' : ''); };      // one button holds buttons, sleeves and tuck
+  const styling = on => { $('panel').classList.toggle('styling', on); $('styling').setAttribute('aria-expanded', on); $('adjust').setAttribute('aria-expanded', on); tab(on ? G?.plain ? 't' : 'b' : ''); };      // one button holds buttons, sleeves and tuck
   const tab = t => { $('panel').dataset.tab = t; for (const x of $('tabs').children) if (x.dataset.p) x.setAttribute('aria-expanded', x.dataset.p === t); };
   addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (mode === 'wear') $('adjust').click(); });
   $('look').onclick = e => { const b = e.target.closest('button'); if (b) look(b.dataset.k); };
   let asked = 0;
   const zipTo = n => { state.open = state.open.map((_, i) => i < n); wear(); };
   function use() {                                   // the controls belong to the picked layer
-    const g = tops[outfit.pick]; state = outfit.worn[outfit.pick]; if (G === g) return; G = g; const names = g.zip ? [] : g.nb === 2 ? ['Top', 'Bottom'] : g.knit ? ['Top', 'Middle', 'Bottom'] : ['Collar', '1', '2', '3', '4', '5', '6'];
+    const g = tops[outfit.pick]; state = outfit.worn[outfit.pick]; if (G === g) return; G = g; const names = g.zip || g.plain ? [] : g.nb === 2 ? ['Top', 'Bottom'] : g.knit ? ['Top', 'Middle', 'Bottom'] : ['Collar', '1', '2', '3', '4', '5', '6'].slice(0, g.nb);
     $('btns').style.setProperty('--n', names.length); $('btns').innerHTML = names.map((x, i) => `<button data-i="${i}" aria-label="${+x ? 'Button ' + x : x + ' button'}"><i>${g.knit ? i + 1 : x === 'Collar' ? 'C' : x}</i></button>`).join('');
   }
-  async function dress(top, bottom, shoes = outfit.shoes, baked) {      // change what the figure wears: one top or a stack, inside first
+  async function dress(top, bottom, shoes = outfit.shoes, baked, belt = outfit.belt) {      // change what the figure wears: one top or a stack, inside first
     const T = order([].concat(top)), mine = ++asked, slow = setTimeout(() => { $('msg').textContent = 'Fetching it from the wardrobe'; $('bar').value = 0; $('load').classList.remove('gone'); }, 250);
     try {
-      const [g, l, f] = await Promise.all([Promise.all(T.map(sew)), pair(bottom), lace(shoes), T.length > 1 && move('rest')]), B = await baked; if (mine !== asked) return;
-      for (const t of Object.values(tops)) for (const m of t.parts) m.visible = g.includes(t); for (const q of Object.values(legs)) q.visible = q === l; for (const q of Object.values(feet)) q.visible = q === f;
-      outfit.tops = T; outfit.bottom = bottom; outfit.shoes = shoes; if (!T.includes(outfit.pick)) outfit.pick = T[T.length - 1]; use();
-      const top_ = TOPS[outer()], rest = T.slice(0, -1).reverse().map(k => TOPS[k].short.toLowerCase()), text = (rest.length ? 'over ' + rest.join(' and ') + ', ' : '') + 'with ' + TROUSERS[bottom].name.toLowerCase();
+      const [g, l, f] = await Promise.all([Promise.all(T.map(sew)), pair(bottom), lace(shoes), T.length > 1 && move('rest'), belt && strap(belt)]), B = await baked; if (mine !== asked) return;
+      for (const t of Object.values(tops)) for (const m of t.parts) m.visible = g.includes(t); for (const q of Object.values(legs)) q.visible = q === l; for (const q of Object.values(feet)) q.visible = q === f; const held = belt && loopsOf(bottom); for (const k in straps) straps[k].visible = !!held && k === belt; if (held) lifted(bottom); if (l.userData.loops) l.userData.loops.visible = !!held;
+      outfit.tops = T; outfit.bottom = bottom; outfit.shoes = shoes; outfit.belt = belt; hem(l, f); if (!T.includes(outfit.pick)) outfit.pick = T[T.length - 1]; use();
+      const top_ = TOPS[outer()], rest = T.slice(0, -1).reverse().map(k => TOPS[k].short.toLowerCase()), text = (rest.length ? 'over ' + rest.join(' and ') + ', ' : '') + 'with ' + TROUSERS[bottom].name.toLowerCase() + (held ? ' and ' + BELTS[belt].name.toLowerCase() : '');
       canvas.setAttribute('aria-label', `${top_.name} ${text} in 3D. Drag to turn it, or use the arrow keys.`);
-      const ready = B || drapes.get(tag_()); paint(); look(outfit.look); if (!ready) hide(); settle(0, ready);
+      const ready = B || drapes.get(tag_()) || await twin(T); if (mine !== asked) return; paint(); look(outfit.look); if (!ready) hide(); settle(0, ready); girdle();
     } catch (e) { if (mine === asked && G) { $('with').textContent = 'That one could not load. Please try again.'; paint(); } if (!G) throw e; console.warn(e); }
     finally { clearTimeout(slow); if (mine === asked && G) $('load').classList.add('gone'); }
   }
@@ -694,7 +966,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   $('arms').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.i) state.down[+b.dataset.i] = !state.down[+b.dataset.i]; else state.cuff[+b.dataset.c] = !state.cuff[+b.dataset.c]; wear(); };
   $('tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; if (!b.dataset.p) return; tab($('panel').dataset.tab === b.dataset.p ? '' : b.dataset.p); };
   for (const b of document.querySelectorAll('.turn')) b.onclick = () => { const a = [0, -90, 180, 90], d = Math.round(v.yawT * 2 / Math.PI) & 3; go(a[({ 0: 0, 3: 1, 2: 2, 1: 3 })[d] + 1 & 3]); };
-  const toggle = i => { if (view !== 'try') return; if (Array.isArray(i)) { at = outfit.tops.indexOf(i[0]); choose(i[0]); i = i[1]; } if (G.zip) { zipTo(state.open.every(Boolean) ? 1 : 12); return; } if (i >= G.nb) { const c = i - G.nb; if (state.down[c]) { state.cuff[c] = !state.cuff[c]; wear(); } return; } state.open[i] = !state.open[i]; wear(); };
+  const toggle = i => { if (view !== 'try' || G.plain) return; if (Array.isArray(i)) { at = outfit.tops.indexOf(i[0]); choose(i[0]); i = i[1]; } if (G.zip) { zipTo(state.open.every(Boolean) ? 1 : 12); return; } if (i >= G.nb) { const c = i - G.nb; if (state.down[c]) { state.cuff[c] = !state.cuff[c]; wear(); } return; } state.open[i] = !state.open[i]; wear(); };
   $('btns').onclick = e => { const b = e.target.closest('button'); if (b) toggle(+b.dataset.i); };
   $('zip').onclick = e => { const b = e.target.closest('button'); if (b) zipTo(+b.dataset.z); };
   $('slide').onchange = () => zipTo(12 - $('slide').value);
@@ -704,7 +976,7 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   const go = (a, z = 1, y = 0) => { const d = a * Math.PI / 180; v.yawT = d + Math.round((v.yaw - d) / (2 * Math.PI)) * 2 * Math.PI; v.zoomT = z; v.pxT = 0; v.pyT = y; if (still) Object.assign(v, { yaw: v.yawT, zoom: z, px: 0, py: y }); };
 
   const ray = new THREE.Raycaster, touch = e => {      // tap a piece on the figure to change it
-    if (view !== 'try') return; ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); const L = [...stack().map((g, i) => [g.parts[0], i]), [legs[outfit.bottom], 'legs'], [feet[outfit.shoes], 'feet']]; let best = 9e9, w = null;
+    if (view !== 'try') return; ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), cam); const L = [...stack().map((g, i) => [g.parts[0], i]), [legs[outfit.bottom], 'legs'], [feet[outfit.shoes], 'feet'], [straps[outfit.belt]?.visible && straps[outfit.belt], 'belt']]; let best = 9e9, w = null;
     for (const [m, s] of L) { if (!m) continue; m.traverse(x => { if (x.geometry && !x.isInstancedMesh) x.geometry.boundingSphere = null; }); for (const h of ray.intersectObject(m, true)) { const hd = h.object.geometry?.attributes.hd; if (h.object.isInstancedMesh || hd && h.face && hd.getX(h.face.a) > .4) continue; if (h.distance < best) { best = h.distance; w = s; } break; } }
     if (w !== null && w !== at) slot(w);
   };
@@ -728,12 +1000,12 @@ diffuseColor.rgb*=mix(.66,1.16,gr*.55+.45*ns(vec2(vW.x*3.,wx*.6)))*(.86+.28*fi);
   (function loop() {
     requestAnimationFrame(loop);
     for (const k of ['yaw', 'zoom', 'px', 'py']) { const d = v[k + 'T'] - v[k]; v[k] = Math.abs(d) < 5e-4 ? v[k + 'T'] : v[k] + d * .16; }
-    document.querySelector('header').classList.toggle('away', (v.zoom > 1.25) && !(at === 'feet' && !small() && view === 'try'));
+    document.querySelector('header').classList.toggle('away', (v.zoom > 1.25) && !(CLOSE(at) && !small() && view === 'try'));
     const now = [v.yaw, v.zoom, v.px, v.py].join(); let mv = now !== last; last = now;
-    { const L = stack(); let s = 0; for (const g of L) if (g.step()) s++; if (s) mv = true; if (L.length > 1 || tidy) { moved += s; if (moved > 9 * L.length || tidy === 2 && !s && !L.some(g => g.next)) { hide(); if (tidy === 2) tidy = 0; mv = true; } } }
+    { const L = stack(); let s = 0; for (const g of L) if (g.step()) s++; if (s) mv = true; if (L.length > 1 || tidy) { moved += s; if (moved > 9 * L.length || tidy === 2 && !s && !L.some(g => g.next)) { hide(); if (tidy === 2) tidy = 0; mv = true; s = 1; } } if (s) girdle(); }
     if (mv || pts.size) { moving = 4; if (mv) n = 0; } else if (moving > 0) { moving--; if (!moving) n = 0; }
     if (moving > 0 ? (mv || n === 0) : n < MAX) draw();
   })();
-  window.shirt3d = { sign, full, posed, drapes, get ui() { return { view, at, mode, idea, shelf, deck, goal, kept }; }, LOOKS, outfit, dress, look, fig, shot, back, floor, form, get body() { return body; }, feet, SHOES, hands, tops, legs, dirty, THREE, slot, get state() { return state; }, get spots() { return G.spots; }, get G() { return G; }, cam, v, wear, go, get n() { return n; }, hide, settle, stack, get resting() { return !tidy && stack().every(g => g.resting && !g.next); }, MAX };
+  window.shirt3d = { sign, full, posed, drapes, get ui() { return { view, at, mode, idea, shelf, deck, goal, kept }; }, LOOKS, outfit, dress, look, fig, shot, back, floor, form, get body() { return body; }, feet, SHOES, BELTS, straps, strap, get seen() { return seen; }, hands, tops, legs, dirty, THREE, slot, get state() { return state; }, get spots() { return G.spots; }, get G() { return G; }, cam, v, wear, go, get n() { return n; }, hide, settle, stack, get resting() { return !tidy && stack().every(g => g.resting && !g.next); }, MAX };
 }
 main().catch(e => { console.error(e); $('msg').textContent = 'This could not load. Please reopen the page.'; });

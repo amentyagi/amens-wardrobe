@@ -1,14 +1,15 @@
 // Runs the cloth away from the page so turning stays smooth.
 import { SDF, Cloth } from './sim.js';
 import { wrap } from './layer.js';
-let zip = 0, goal = 0, cloth, pure, left = 0, gen = 0, busy = false, done = 0, calm = 0;
+let slimmed = false, across = null, V, slow = false, zip = 0, goal = 0, cloth, pure, left = 0, gen = 0, busy = false, done = 0, calm = 0, late = null, below = 0;
 const ch = new MessageChannel; ch.port1.onmessage = () => tick();   // no idle time between steps
 function tick() {
   if (left <= 0) { busy = false; postMessage({ rest: true, gen }); return; }
   if (zip !== goal && done % 3 === 0) { zip += Math.sign(goal - zip); cloth.setButtons(cloth.D.V.map((_, i) => i < zip), cloth.D.V); }     // the zip runs stop by stop
+  if (late && done >= 90) { cloth.setButtons(late, cloth.D.V || V); late = null; calm = 0; }
   const was = done % 4 ? null : cloth.p.slice();
   cloth.frame(); left--; done++;
-  if (was && done > 100 && left > 46) {                          // already still: go straight to the last easing
+  if (was && done > (slow ? 190 : 100) && left > 46) {                          // already still: go straight to the last easing
     let m = 0; for (let i = 0; i < was.length; i += 3) m += Math.hypot(cloth.p[i] - was[i], cloth.p[i + 1] - was[i + 1], cloth.p[i + 2] - was[i + 2]);
     calm = m / (was.length / 3) < .00012 ? calm + 1 : 0; if (calm > 2) left = 46;
   }
@@ -31,9 +32,12 @@ onmessage = e => {
   }
   if (m.B) { [cloth.body, cloth.outer] = figure(m.B, m.O); cloth.metas = [m.B, m.O]; cloth.setPose(m.Wr); }     // the arms moved
   if (m.under) { [cloth.body, cloth.outer].forEach((s, i) => { s.d.set(pure[i].d); for (const u of m.under) wrap(s.d, cloth.metas[i], pure[0], u); }); cloth.over = m.under.length * .0022; }
+  if (m.slim !== undefined && m.slim !== slimmed) { slimmed = m.slim; if (m.across) across = m.across; cloth.slim(...(slimmed ? across : [])); }
   if (m.press) cloth.press = m.press.some(Boolean) ? m.press : null;
   if (cloth.D.zo) goal = Math.max(1, m.open.filter(Boolean).length); else cloth.setButtons(m.open, m.V);
-  cloth.setTuck(...m.tuck); cloth.pu ? cloth.setPush(m.down.map(d => !d)) : cloth.arm && cloth.setSleeves(m.down.map(d => d ? 'down' : 'up'), m.cuff); cloth.drag = 4; gen = m.gen; left = m.frames; done = calm = 0;
+  cloth.setTuck(...m.tuck); cloth.pu ? cloth.setPush(m.down.map(d => !d)) : cloth.arm && cloth.setSleeves(m.down.map(d => d ? 'down' : 'up'), m.cuff); cloth.drag = 4; gen = m.gen; left = m.frames;
+  V = m.V; late = null; slow = !!(!m.set && cloth.arm && m.under?.length > below && m.open.every(Boolean)); if (m.under) below = m.under.length; if (slow) { late = m.open; left += 90; cloth.setButtons(m.open.map((_, i) => i < 1), m.V); }     // over another layer: let it settle buttoned, then open it
+  done = calm = 0;
   postMessage({ tuck: Float32Array.from(cloth.tuck), gen });
   if (!busy) { busy = true; tick(); }
 };

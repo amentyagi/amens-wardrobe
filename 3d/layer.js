@@ -37,7 +37,8 @@ export function covered(p, q, deep, mark, need = .05, reach = .05, n = null, onl
   for (let j = 0; j < q.length; j += 3) { if (deep[j / 3] < 0) continue; const k = K(Math.floor(q[j] / c), Math.floor(q[j + 1] / c), Math.floor(q[j + 2] / c)), l = H.get(k); l ? l.push(j) : H.set(k, [j]); }
   for (let i = 0; i < p.length; i += 3) { if (mark[i / 3] || only && !only[i / 3]) continue; const x = Math.floor(p[i] / c), y = Math.floor(p[i + 1] / c), z = Math.floor(p[i + 2] / c); let b = reach * reach, w = -1;
     for (let r = 0; r < 3 && w < 0; r++) for (let a = -r; a <= r; a++) for (let d = -r; d <= r; d++) for (let e = -r; e <= r; e++) { if (r && Math.max(Math.abs(a), Math.abs(d), Math.abs(e)) < r) continue; const l = H.get(K(x + a, y + d, z + e)); if (l) for (const j of l) { const m = (q[j] - p[i]) ** 2 + (q[j + 1] - p[i + 1]) ** 2 + (q[j + 2] - p[i + 2]) ** 2; if (m < b) { b = m; w = j; } } }
-    if (w < 0 || deep[w / 3] <= need + Math.max(0, Math.sqrt(b) - .012) * 1.4) continue;      // the further the outer cloth stands off, the more of what is under it can be seen if (n) { const e = p[i] - q[w], f = p[i + 1] - q[w + 1], g = p[i + 2] - q[w + 2], s = e * n[w] + f * n[w + 1] + g * n[w + 2]; if (A && apart(A[i / 3], B[w / 3]) || s > .03 || Math.sqrt(Math.max(0, b - s * s)) > .012 + Math.abs(s) * .5) continue; }
+    if (w < 0 || deep[w / 3] <= need + Math.max(0, Math.sqrt(b) - .012) * 1.4) continue;      // the further the outer cloth stands off, the more of what is under it can be seen
+    if (n) { const e = p[i] - q[w], f = p[i + 1] - q[w + 1], g = p[i + 2] - q[w + 2], s = e * n[w] + f * n[w + 1] + g * n[w + 2]; if (A && apart(A[i / 3], B[w / 3]) || s > .03 || Math.sqrt(Math.max(0, b - s * s)) > .012 + Math.abs(s) * .5) continue; }
     mark[i / 3] = 1; }
   return mark;
 }
