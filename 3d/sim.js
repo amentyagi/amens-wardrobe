@@ -4,7 +4,11 @@ export class SDF{constructor(buf,m){this.d=new Int16Array(buf);[this.nx,this.ny,
   const c000=d[a],c001=d[a+1],c010=d[a+sy],c011=d[a+sy+1],c100=d[a+sx],c101=d[a+sx+1],c110=d[a+sx+sy],c111=d[a+sx+sy+1];
   const e00=c000+(c100-c000)*fx,e01=c001+(c101-c001)*fx,e10=c010+(c110-c010)*fx,e11=c011+(c111-c011)*fx,f0=e00+(e10-e00)*fy,f1=e01+(e11-e01)*fy;
   g[2]=f1-f0;g[1]=(e10-e00)*(1-fz)+(e11-e01)*fz;const p=(c100-c000)*(1-fy)+(c110-c010)*fy,r=(c101-c001)*(1-fy)+(c111-c011)*fy;g[0]=p*(1-fz)+r*fz;
-  const l=Math.hypot(g[0],g[1],g[2])||1;g[0]/=l;g[1]/=l;g[2]/=l;return(f0+(f1-f0)*fz)*q}}
+  const l=Math.sqrt(g[0]*g[0]+g[1]*g[1]+g[2]*g[2])||1;g[0]/=l;g[1]/=l;g[2]/=l;return(f0+(f1-f0)*fz)*q}}
+// the busiest loops, each on its own so the browser can compile it well
+function move(p,q,w,lift,lat,n,damp,g,h2){const m=.004;for(let i=0,k=0;i<n;i++,k+=3){const x=p[k],y=p[k+1],z=p[k+2];if(!w[i]){q[k]=x;q[k+1]=y;q[k+2]=z;continue}
+  let a=(x-q[k])*damp,b=(y-q[k+1])*damp,c=(z-q[k+2])*damp;a=a>m?m:a<-m?-m:a;b=b>m?m:b<-m?-m:b;c=c>m?m:c<-m?-m:c;q[k]=x;q[k+1]=y;q[k+2]=z;p[k]=x+a+lat[i]*h2;p[k+1]=y+b-g*(1-1.02*lift[i]);p[k+2]=z+c}}
+function links(p,w,I,L,K,A){const soft=K!==null;for(let e=0,m=L.length;e<m;e++){const s=I[2*e],t=I[2*e+1],ws=w[s],wt=w[t],W=ws+wt;if(W===0)continue;const i=3*s,j=3*t,x=p[i]-p[j],y=p[i+1]-p[j+1],z=p[i+2]-p[j+2],l=Math.sqrt(x*x+y*y+z*z)||1e-9;let c=soft?(l-L[e])/l/(W+A[K[e]]):(l-L[e])/l/W;if(!soft&&c<0)c*=.6;const a=c*ws,b=c*wt;p[i]-=x*a;p[i+1]-=y*a;p[i+2]-=z*a;p[j]+=x*b;p[j+1]+=y*b;p[j+2]+=z*b}}
 export class Cloth{
  constructor(D,o={}){const n=this.n=D.p.length/3;this.p=Float64Array.from(D.p);this.q=Float64Array.from(D.p);this.v=new Float64Array(3*n);this.w=new Float64Array(n).fill(1);
   this.si=Int32Array.from(D.S.flatMap(s=>[s[0],s[1]]));this.sl=Float64Array.from(D.S,s=>s[2]);this.bi=Int32Array.from(D.B.flatMap(s=>[s[0],s[1]]));this.bl=Float64Array.from(D.B,s=>s[2]);this.bk=Uint8Array.from(D.B,s=>s[3]);
@@ -17,24 +21,23 @@ export class Cloth{
   if(this.slv){this.near();this.under()}for(const z of this.zip)if(z.k>0){const b=3*z.b;this.body.at(p[b],p[b+1],p[b+2]);const G=this.body.g;z.n[0]=G[0]*.6;z.n[1]=0;z.n[2]=G[2]*.6+.4;const l=Math.hypot(...z.n);z.n[0]/=l;z.n[2]/=l}
   if(this.pu)this.slide();if(this.arm){this.sleeves();for(const z of this.cz){z.k=z.on&&z.A&&z.A.mode==='down'?1:0;if(z.k){this.body.at(p[3*z.b],p[3*z.b+1],p[3*z.b+2]);z.n.set(this.body.g)}}}
   for(let s=0;s<sub;s++){
-   for(let i=0,k=0;i<n;i++,k+=3){if(!w[i]){q[k]=p[k];q[k+1]=p[k+1];q[k+2]=p[k+2];continue}for(let c=0;c<3;c++){const x=p[k+c];let d=(x-q[k+c])*damp;const m=.004;d=d>m?m:d<-m?-m:d;q[k+c]=x;p[k+c]=x+d}p[k+1]-=g*(1-1.02*this.lift[i]);p[k]+=this.lat[i]*h2}
-   for(let e=0,m=sl.length;e<m;e++){const i=3*si[2*e],j=3*si[2*e+1];const x=p[i]-p[j],y=p[i+1]-p[j+1],z=p[i+2]-p[j+2],l=Math.sqrt(x*x+y*y+z*z)||1e-9,W=w[i/3]+w[j/3];if(!W)continue;let c=(l-sl[e])/l/W;if(c<0)c*=.6;const a=c*w[i/3],b=c*w[j/3];p[i]-=x*a;p[i+1]-=y*a;p[i+2]-=z*a;p[j]+=x*b;p[j+1]+=y*b;p[j+2]+=z*b}
-   for(let e=0,m=bl.length;e<m;e++){const i=3*bi[2*e],j=3*bi[2*e+1];const x=p[i]-p[j],y=p[i+1]-p[j+1],z=p[i+2]-p[j+2],l=Math.sqrt(x*x+y*y+z*z)||1e-9,W=w[i/3]+w[j/3];if(!W)continue;const c=(l-bl[e])/l/(W+A[bk[e]]),a=c*w[i/3],b=c*w[j/3];p[i]-=x*a;p[i+1]-=y*a;p[i+2]-=z*a;p[j]+=x*b;p[j+1]+=y*b;p[j+2]+=z*b}
+   move(p,q,w,this.lift,this.lat,n,damp,g,h2);links(p,w,si,sl,null,null);links(p,w,bi,bl,bk,A);
    for(const z of this.zip)if(z.k>0){const a=3*z.a,b=3*z.b,k=.5*z.k,o=this.D.zo?0:.0028;for(let c=0;c<3;c++){const d=(p[a+c]-p[b+c]-z.n[c]*o)*k;p[a+c]-=d;p[b+c]+=d}}
    if(this.arm&&this.wide&&s%2===0)for(const z of this.zip)if(z.k===0&&z.v>10)for(const i of[z.a,z.b]){const e=i===z.a?z.sa:z.sb,x=p[3*i]*e,m=.118;if(x>m||p[3*i+2]<.03){const c=(x>m?x-m:0)*.10;p[3*i]-=c*e;if(p[3*i+2]<.05)p[3*i+2]+=.0006}}     // an open front hangs at the front
    if(this.pu)this.hold();
    if(this.D.collar&&s%2===0)this.collar();
    for(const z of this.cz||[])if(z.k){const a=3*z.a,b=3*z.b;for(let c=0;c<3;c++){const d=(p[a+c]-p[b+c]-z.n[c]*.0026)*.4;p[a+c]-=d;p[b+c]+=d}}
-   if(this.an)for(const a of this.an){const i=a[0],x=a[1]-p[i],y=a[2]-p[i+1],z=a[3]-p[i+2],l=Math.sqrt(x*x+y*y+z*z);if(l>.006){const c=(l-.006)/l*.08;p[i]+=x*c;p[i+1]+=y*c;p[i+2]+=z*c}}
+   if(this.an)for(const a of this.an){const AS=this.still||.006,AG=this.hold_||.08;const i=a[0],x=a[1]-p[i],y=a[2]-p[i+1],z=a[3]-p[i+2],l=Math.sqrt(x*x+y*y+z*z);if(l>AS){const c=(l-AS)/l*AG;p[i]+=x*c;p[i+1]+=y*c;p[i+2]+=z*c}}
    if(this.ln&&s%2===1){const L=this.leaf,N=this.ln,G=this.lg,lf=this.D.lf||.0055;for(let a=0;a<L.length;a++){if(N[3*a]<0)continue;let g=0;const i=3*L[a],j=3*N[3*a],k=3*N[3*a+1],l=3*N[3*a+2];for(let c=0;c<3;c++)g+=(p[i+c]-(p[j+c]+p[k+c]+p[l+c])/3)*G[3*a+c];if(g<lf){const e=(lf-g)*.5;for(let c=0;c<3;c++){p[i+c]+=e*G[3*a+c];const f=e*.35*G[3*a+c];p[j+c]-=f;p[k+c]-=f;p[l+c]-=f}}}}
    if(s%3===0&&!this.over){const P=this.pairs,t=.0085;for(let e=0;e<P.length;e+=2){const i=3*P[e],j=3*P[e+1],x=p[i]-p[j],y=p[i+1]-p[j+1],z=p[i+2]-p[j+2],l=Math.sqrt(x*x+y*y+z*z);if(l<t&&l>1e-7){const c=(t-l)/l*.4;p[i]+=x*c;p[i+1]+=y*c;p[i+2]+=z*c;p[j]-=x*c;p[j+1]-=y*c;p[j+2]-=z*c}}}
    const nip=this.arm&&this.over;if(nip&&s%2===0)this.inside();
-   const B=this.body,O=this.outer,WY=this.waist||1.044;for(let i=0,k=0;i<n;i++,k+=3){if(!w[i])continue;const t=this.tuck[i],S=t>0?B:O;let d=S.at(p[k],p[k+1],p[k+2]);const G=S.g,of=(t>0?.002:this.of[i])+(this.over||0);
-    if(d<of&&!(nip&&t<=0&&this.fl[i]&&this.byArm(k,this.fl[i],G))){const e=of-d;p[k]+=G[0]*e;p[k+1]+=G[1]*e;p[k+2]+=G[2]*e;const f=G[1]>.45&&p[k+1]>1.3?Math.max(this.fric,this.grip):this.fric;const dx=p[k]-q[k],dy=p[k+1]-q[k+1],dz=p[k+2]-q[k+2],dn=dx*G[0]+dy*G[1]+dz*G[2];q[k]+=(dx-dn*G[0])*f;q[k+1]+=(dy-dn*G[1])*f;q[k+2]+=(dz-dn*G[2])*f}
-    else if(t>0&&p[k+1]<WY+.012){const mx=.0035+(this.over||0);if(d>mx){const e=(d-mx)*.35;p[k]-=G[0]*e;p[k+1]-=G[1]*e;p[k+2]-=G[2]*e}}
-    if(this.press&&this.press[i]&&t<=0&&d>of+.003){const e=(d-of-.003)*.12;p[k]-=G[0]*e;p[k+1]-=G[1]*e;p[k+2]-=G[2]*e}
-    if(t>0){const ty=this.ty[i];if(ty<9){const e=(p[k+1]-ty);p[k+1]-=Math.max(-.02,Math.min(e,.02))*.02}}}
+   this.touch(nip);
   }}
+ touch(nip){const{p,q,w,n,tuck,of:ofs,press,fric,grip}=this,over=this.over||0,B=this.body,O=this.outer,WY=this.waist||1.044;for(let i=0,k=0;i<n;i++,k+=3){if(!w[i])continue;const t=tuck[i],S=t>0?B:O;let d=S.at(p[k],p[k+1],p[k+2]);const G=S.g,of=(t>0?.002:ofs[i])+(over);
+    if(d<of&&!(nip&&t<=0&&this.fl[i]&&this.byArm(k,this.fl[i],G))){const e=of-d;p[k]+=G[0]*e;p[k+1]+=G[1]*e;p[k+2]+=G[2]*e;const f=G[1]>.45&&p[k+1]>1.3?Math.max(fric,grip):fric;const dx=p[k]-q[k],dy=p[k+1]-q[k+1],dz=p[k+2]-q[k+2],dn=dx*G[0]+dy*G[1]+dz*G[2];q[k]+=(dx-dn*G[0])*f;q[k+1]+=(dy-dn*G[1])*f;q[k+2]+=(dz-dn*G[2])*f}
+    else if(t>0&&p[k+1]<WY+.012){const mx=.0035+(over);if(d>mx){const e=(d-mx)*.35;p[k]-=G[0]*e;p[k+1]-=G[1]*e;p[k+2]-=G[2]*e}}
+    if(press&&press[i]&&t<=0&&d>of+.003){const e=(d-of-.003)*.12;p[k]-=G[0]*e;p[k+1]-=G[1]*e;p[k+2]-=G[2]*e}
+    if(t>0){const ty=this.ty[i];if(ty<9){const e=(p[k+1]-ty);p[k+1]-=Math.max(-.02,Math.min(e,.02))*.02}}}}
  setPose(Wr){const K=this.D.push,C=this.D.cut;if(C){C.Wr=Wr;this.ax=null}if(K){const S=K.Se,d=[Wr[0]-S[0],Wr[1]-S[1],Wr[2]-S[2]],l=Math.hypot(...d);K.ax=d.map(x=>x/l)}}
  // ---- knit sleeves: the ribbed cuff grips the wrist, or is pushed up the forearm
  cuffs(o0=this.D.push.start||0){const K=this.D.push,F=this.D.info;this.pu=[1,-1].map((sd,a)=>{const v=[],e=[],P=a+3,is=i=>F[4*i+3]===P&&F[4*i+2]>=K.CS;for(let i=0;i<this.n;i++)if(is(i))v.push(i,F[4*i+2]);for(let k=0;k<this.sl.length;k++){const i=this.si[2*k],j=this.si[2*k+1];if(!is(i)||!is(j))continue;let u=Math.abs(F[4*i+1]-F[4*j+1]);if(u>K.WC)u=2*K.WC-u;e.push(k,u/100,(F[4*i+2]-F[4*j+2])/100)}const m=[];for(let i=0;i<this.n;i++)if(F[4*i+3]===P&&F[4*i+2]>K.T0&&!is(i))m.push(i,F[4*i+2]);return{sd,v,e,m,at:o0,goal:o0}})}
@@ -80,7 +83,7 @@ export class Cloth{
   const cl=V.map((v,i)=>open[i]?null:v).filter(v=>v!==null),top=cl.length?cl[0]:1e3,bot=cl.length?cl[cl.length-1]:-1e3;const F=this.inf;
   for(let i=0;i<this.n;i++){const u=F[4*i+1],v=F[4*i+2],P=F[4*i+3];if(P===1&&Math.abs(u)<9){}}
   this.top=top;this.bot=bot}
- anchor(){const F=this.inf;this.an=[];for(let i=0;i<this.n;i++){const P=F[4*i+3],u=Math.abs(F[4*i+1]),v=F[4*i+2];if((P===2&&v<8)||(P===1&&u>6.5&&v<5.5))this.an.push([3*i,this.p[3*i],this.p[3*i+1],this.p[3*i+2]])}}
+ anchor(){const F=this.inf;this.an=[];for(let i=0;i<this.n;i++){const P=F[4*i+3],u=Math.abs(F[4*i+1]),v=F[4*i+2];if((P===2&&v<8)||(P===1&&u>(this.D.near||6.5)&&v<5.5))this.an.push([3*i,this.p[3*i],this.p[3*i+1],this.p[3*i+2]])}}
  setTuck(f,b,l,r){const F=this.inf;this.ty=this.ty||new Float32Array(this.n);const vw=this.vw||51,WY=this.waist||1.044,R=[f,l,b,r].map(Number);
   if(!this.hem){this.hem=[new Float32Array(33),new Float32Array(33)];for(let i=0;i<this.n;i++){const P=F[4*i+3];if(P===1||P===2){const h=this.hem[P-1],k=Math.min(32,Math.round(Math.abs(F[4*i+1])));h[k]=Math.max(h[k],F[4*i+2])}}for(const h of this.hem)for(let k=0;k<33;k++)if(h[k]<60)h[k]=63}
   const on=a=>{a=((a%4)+4)%4;return R[a<.55||a>3.45?0:a<1.45?1:a<2.55?2:3]};

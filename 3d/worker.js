@@ -22,8 +22,9 @@ const figure = (B, O) => { pure = [new SDF(B.d.buffer, B), new SDF(O.d.buffer, O
 onmessage = e => {
   const m = e.data;
   if (m.init) {
+    const pairs = ([a, l, k]) => Array.from(l, (x, i) => k ? [a[2 * i], a[2 * i + 1], x, k[i]] : [a[2 * i], a[2 * i + 1], x]); m.D.S = pairs(m.D.S); m.D.B = pairs(m.D.B);
     const [body, outer] = figure(m.B, m.O); cloth = new Cloth(m.D, { body, outer }); cloth.metas = [m.B, m.O];
-    cloth.ck = .2; cloth.fric = .12; cloth.grip = .9; cloth.anchor(); cloth.setButtons(m.open, m.V); if (m.D.zo) { zip = goal = m.start; cloth.setButtons(m.V.map((_, i) => i < zip), m.V); } cloth.setTuck(...m.tuck); return;
+    cloth.ck = .2; cloth.fric = .12; cloth.grip = .9; if (m.hold) { cloth.p.set(m.hold); cloth.anchor(); cloth.still = .0015; cloth.hold_ = .25; cloth.p.set(m.D.p); } else cloth.anchor(); cloth.setButtons(m.open, m.V); if (m.D.zo) { zip = goal = m.start; cloth.setButtons(m.V.map((_, i) => i < zip), m.V); } cloth.setTuck(...m.tuck); return;
   }
   if (m.set) {                                                  // start from a drape worked out earlier: bring the sleeves to that state first
     const a = m.set; [cloth.body, cloth.outer] = figure(a.B, a.O); cloth.metas = [a.B, a.O]; cloth.setPose(a.Wr); if (cloth.D.zo) { zip = Math.max(1, a.open.filter(Boolean).length); cloth.setButtons(cloth.D.V.map((_, i) => i < zip), cloth.D.V); } else cloth.setButtons(a.open, a.V); cloth.setTuck(...a.tuck);

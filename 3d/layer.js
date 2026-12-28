@@ -29,14 +29,22 @@ export function depth(X, p, gone) {
   for (let i = 0; i < n; i++) if (!seen[i]) out[i] = -1;       // rolled away: not there at all
   return out;
 }
+// which points are near: a plain box of cells, each with its points in order
+let heads = new Int32Array(0);
+function cells(q, c, ok) {
+  let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9; const n = q.length / 3, cx = new Int32Array(n), cy = new Int32Array(n), cz = new Int32Array(n), next = new Int32Array(n);
+  for (let i = 0; i < n; i++) if (ok(i)) { const x = cx[i] = Math.floor(q[3 * i] / c), y = cy[i] = Math.floor(q[3 * i + 1] / c), z = cz[i] = Math.floor(q[3 * i + 2] / c); if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; } else cx[i] = 1e9;
+  const nx = Math.max(0, x1 - x0 + 1), ny = Math.max(0, y1 - y0 + 1), nz = Math.max(0, z1 - z0 + 1), N = nx * ny * nz; if (heads.length < N) heads = new Int32Array(N); const head = heads; head.fill(-1, 0, N);
+  for (let i = n - 1; i >= 0; i--) if (cx[i] < 1e9) { const k = ((cx[i] - x0) * ny + cy[i] - y0) * nz + cz[i] - z0; next[i] = head[k]; head[k] = i; }
+  return { head, next, x0, y0, z0, nx, ny, nz };
+}
 // sleeves are only compared with sleeves, the body with the body (3 = collar, fits any)
 const apart = (a, b) => a !== b && a < 3 && b < 3;
 // Marks the points of an inner piece that lie well under an outer one
 export function covered(p, q, deep, mark, need = .05, reach = .05, n = null, only = null, A = null, B = null) {
-  const H = new Map, c = reach / 2, K = (x, y, z) => (x + 64) * 65536 + (y + 64) * 256 + z + 64;
-  for (let j = 0; j < q.length; j += 3) { if (deep[j / 3] < 0) continue; const k = K(Math.floor(q[j] / c), Math.floor(q[j + 1] / c), Math.floor(q[j + 2] / c)), l = H.get(k); l ? l.push(j) : H.set(k, [j]); }
-  for (let i = 0; i < p.length; i += 3) { if (mark[i / 3] || only && !only[i / 3]) continue; const x = Math.floor(p[i] / c), y = Math.floor(p[i + 1] / c), z = Math.floor(p[i + 2] / c); let b = reach * reach, w = -1;
-    for (let r = 0; r < 3 && w < 0; r++) for (let a = -r; a <= r; a++) for (let d = -r; d <= r; d++) for (let e = -r; e <= r; e++) { if (r && Math.max(Math.abs(a), Math.abs(d), Math.abs(e)) < r) continue; const l = H.get(K(x + a, y + d, z + e)); if (l) for (const j of l) { const m = (q[j] - p[i]) ** 2 + (q[j + 1] - p[i + 1]) ** 2 + (q[j + 2] - p[i + 2]) ** 2; if (m < b) { b = m; w = j; } } }
+  const c = reach / 2, { head, next, x0, y0, z0, nx, ny, nz } = cells(q, c, j => deep[j] >= 0), lim = reach * reach;
+  for (let i = 0; i < p.length; i += 3) { if (mark[i / 3] || only && !only[i / 3]) continue; const px = p[i], py = p[i + 1], pz = p[i + 2], x = Math.floor(px / c) - x0, y = Math.floor(py / c) - y0, z = Math.floor(pz / c) - z0; let b = lim, w = -1;
+    for (let r = 0; r < 3 && w < 0; r++) for (let a = -r; a <= r; a++) { const X = x + a; if (X < 0 || X >= nx) continue; for (let d = -r; d <= r; d++) { const Y = y + d; if (Y < 0 || Y >= ny) continue; const row = (X * ny + Y) * nz, shell = a === -r || a === r || d === -r || d === r; for (let e = -r; e <= r; e += shell || !r ? 1 : 2 * r) { const Z = z + e; if (Z < 0 || Z >= nz) continue; for (let k = head[row + Z]; k >= 0; k = next[k]) { const j = 3 * k, u = q[j] - px, v = q[j + 1] - py, t = q[j + 2] - pz, m = u * u + v * v + t * t; if (m < b) { b = m; w = j; } } } } }
     if (w < 0 || deep[w / 3] <= need + Math.max(0, Math.sqrt(b) - .012) * 1.4) continue;      // the further the outer cloth stands off, the more of what is under it can be seen
     if (n) { const e = p[i] - q[w], f = p[i + 1] - q[w + 1], g = p[i + 2] - q[w + 2], s = e * n[w] + f * n[w + 1] + g * n[w + 2]; if (A && apart(A[i / 3], B[w / 3]) || s > .03 || Math.sqrt(Math.max(0, b - s * s)) > .012 + Math.abs(s) * .5) continue; }
     mark[i / 3] = 1; }
@@ -45,11 +53,10 @@ export function covered(p, q, deep, mark, need = .05, reach = .05, n = null, onl
 
 // Moves the points of an inner piece that would stick out through the outer one back inside it
 export function tuckIn(p, move, q, n, deep, body, A, B, gap = .0035) {
-  const H = new Map, c = .012, K = (x, y, z) => (x + 512) * 4194304 + (y + 512) * 2048 + z + 512, g = body.g;
-  for (let j = 0; j < q.length; j += 3) { if (deep[j / 3] < 0 || !n[j] && !n[j + 1] && !n[j + 2]) continue; const k = K(Math.floor(q[j] / c), Math.floor(q[j + 1] / c), Math.floor(q[j + 2] / c)), l = H.get(k); l ? l.push(j) : H.set(k, [j]); }
+  const c = .012, g = body.g, { head, next, x0, y0, z0, nx, ny, nz } = cells(q, c, k => { const j = 3 * k; return !(deep[k] < 0 || !n[j] && !n[j + 1] && !n[j + 2]); });
   for (let i = 0; i < p.length; i += 3) {
-    let x = p[i] + move[i], y = p[i + 1] + move[i + 1], z = p[i + 2] + move[i + 2]; const a = Math.floor(x / c), b = Math.floor(y / c), d = Math.floor(z / c); let m = 9, w = -1;
-    for (let e = 0; e < 125; e++) { const l = H.get(K(a + (e / 25 | 0) - 2, b + (e / 5 | 0) % 5 - 2, d + e % 5 - 2)); if (l) for (const j of l) { const t = (q[j] - x) ** 2 + (q[j + 1] - y) ** 2 + (q[j + 2] - z) ** 2; if (t < m) { m = t; w = j; } } }
+    let x = p[i] + move[i], y = p[i + 1] + move[i + 1], z = p[i + 2] + move[i + 2]; const a = Math.floor(x / c) - x0, b = Math.floor(y / c) - y0, d = Math.floor(z / c) - z0, z2 = Math.min(nz - 1, d + 2); let m = 9, w = -1;
+    for (let X = Math.max(0, a - 2), X2 = Math.min(nx - 1, a + 2); X <= X2; X++) for (let Y = Math.max(0, b - 2), Y2 = Math.min(ny - 1, b + 2); Y <= Y2; Y++) { const row = (X * ny + Y) * nz; for (let Z = Math.max(0, d - 2); Z <= z2; Z++) for (let k = head[row + Z]; k >= 0; k = next[k]) { const j = 3 * k, e = q[j] - x, f = q[j + 1] - y, h = q[j + 2] - z, t = e * e + f * f + h * h; if (t < m) { m = t; w = j; } } }
     if (w < 0 || m > .000576) continue;
     body.at(q[w], q[w + 1], q[w + 2]); const f = g[0] * n[w] + g[1] * n[w + 1] + g[2] * n[w + 2] < 0 ? -1 : 1, u = n[w] * f, v = n[w + 1] * f, o = n[w + 2] * f, sd = (x - q[w]) * u + (y - q[w + 1]) * v + (z - q[w + 2]) * o; if (sd <= -gap || apart(A[i / 3], B[w / 3])) continue;
     const lat = Math.sqrt(Math.max(0, m - sd * sd)); let t = (sd + gap) * Math.min(1, Math.max(0, (.014 - lat) / .006)); if (t <= 0) continue;
