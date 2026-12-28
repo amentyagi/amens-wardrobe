@@ -6,8 +6,8 @@
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#cbbda8",
- "theme_color": "#a89c8c",
+ "background_color": "#b5aa9d",
+ "theme_color": "#bdb3a7",
  "lang": "en",
  "categories": [
   "lifestyle"
